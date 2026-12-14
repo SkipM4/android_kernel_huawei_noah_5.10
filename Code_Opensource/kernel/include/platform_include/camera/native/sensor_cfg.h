@@ -116,6 +116,7 @@ typedef struct _tag_hwsensor_info
 	phy_info_t                                  phyinfo;
 	char                                    bustype[DEVICE_BUS_TYPE_SIZE];
 	int                                     ao_i2c_index;
+	int                                     igs_cam_clk;
 	char                                    sensor_spec[DEVICE_NAME_SIZE];
 	int                                      i2c_pad_type;
 	int                                      matchid_fail_retry_flag;
