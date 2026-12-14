@@ -654,5 +654,6 @@ obj-$(CONFIG_SND_SOC_CODEC_DEBUG) += vendor/codec_debug.o
 
 obj-$(CONFIG_SND_SOC_ASP_CODEC_ANA) += vendor/asp_codec_ana/
 obj-$(CONFIG_SND_SOC_ASP_CODEC) += vendor/asp_codec/
+obj-$(CONFIG_SND_SOC_ASP_CODEC_CODECLESS) += vendor/asp-v1.o
 obj-$(CONFIG_SND_SOC) += vendor/da_separate/
 
