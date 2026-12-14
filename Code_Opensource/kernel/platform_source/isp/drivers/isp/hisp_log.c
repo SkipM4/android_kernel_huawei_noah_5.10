@@ -650,7 +650,6 @@ static struct miscdevice hisplog_miscdev = {
 
 static int __init hisplog_init(void)
 {
-#ifdef DEBUG_HISP
 	struct hisplog_device_s *dev = &hisplog_dev;
 	int ret = 0;
 
@@ -679,20 +678,17 @@ static int __init hisplog_init(void)
 	dev->ispdev = hisplog_miscdev.this_device;
 	dev->initialized = 1;
 	pr_info("[%s] -\n", __func__);
-#endif
 	return 0;
 }
 
 static void __exit hisplog_exit(void)
 {
-#ifdef DEBUG_HISP
 	struct hisplog_device_s *dev = &hisplog_dev;
 
 	pr_info("[%s] +\n", __func__);
 	misc_deregister((struct miscdevice *)&hisplog_miscdev);
 	dev->initialized = 0;
 	pr_info("[%s] -\n", __func__);
-#endif
 }
 
 module_init(hisplog_init);
