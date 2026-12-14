@@ -3,10 +3,10 @@
 
 obj-$(CONFIG_SEC_CALL) += sec_call.o
 ifeq ($(strip $(CFG_CONFIG_TRUSTZONE_HM)),YES)
-EXTRA_CFLAGS += -Idrivers/hisi/tzdriver_hm
+ccflags-y += -I$(srctree)/drivers/hisi/tzdriver_hm
 else
-EXTRA_CFLAGS += -Idrivers/hisi/tzdriver \
-                -Idrivers/tzdriver
+ccflags-y += -I$(srctree)/drivers/hisi/tzdriver \
+                -I$(srctree)/drivers/tzdriver
 
 endif
 
