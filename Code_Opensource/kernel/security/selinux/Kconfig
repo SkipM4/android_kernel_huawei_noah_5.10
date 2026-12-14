@@ -54,9 +54,8 @@ config SECURITY_SELINUX_DEVELOP
 	help
 	  This enables the development support option of NSA SELinux,
 	  which is useful for experimenting with SELinux and developing
-	  policies.  If unsure, say Y.  With this option enabled, the
-	  kernel will start in permissive mode (log everything, deny nothing)
-	  unless you specify enforcing=1 on the kernel command line.  You
+	  policies.  If unsure, say Y.  The kernel starts in enforcing mode
+	  unless overridden by the enforcing= kernel parameter.  You
 	  can interactively toggle the kernel between enforcing mode and
 	  permissive mode (if permitted by the policy) via
 	  /sys/fs/selinux/enforce.
