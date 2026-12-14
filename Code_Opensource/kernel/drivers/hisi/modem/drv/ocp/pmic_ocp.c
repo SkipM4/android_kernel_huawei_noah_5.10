@@ -151,5 +151,6 @@ int pmic_modem_ocp_init(void)
 EXPORT_SYMBOL(pmic_cop_list_debug);
 #ifndef CONFIG_HISI_BALONG_MODEM_MODULE
 /*lint -restore +e429*/
-module_init(pmic_modem_ocp_init);
+/* Register callbacks after the PMIC maintenance driver's device_initcall. */
+late_initcall(pmic_modem_ocp_init);
 #endif
