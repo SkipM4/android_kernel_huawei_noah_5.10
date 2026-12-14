@@ -219,32 +219,6 @@ static void hi6562_read_write_test_work(struct work_struct *work)
 }
 #endif
 
-static int rffe_io_init_clk(struct hisi_mipi_rffe_dev *di)
-{
-	int ret;
-	ret = gpio_request((di->mipi_rffe_clk), "rffe_clk_io");
-	if (ret)
-		pr_err("%s, could not request rffe_clk_io\n", __func__);
-
-	ret = gpio_direction_output(di->mipi_rffe_clk, 0);
-	if (ret)
-		pr_err("%s, rffe_clk_io Could not set gpio direction\n", __func__);
-	return ret;
-}
-
-static int rffe_io_init_data(struct hisi_mipi_rffe_dev *di)
-{
-	int ret;
-	ret = gpio_request((di->mipi_rffe_data), "rffe_data_io");
-	if (ret)
-		pr_err("%s, could not request rffe_data_io\n", __func__);
-
-	ret = gpio_direction_output(di->mipi_rffe_data, 0);
-	if (ret)
-		pr_err("%s, rffe_data_io Could not set gpio direction\n", __func__);
-	return ret;
-}
-
 static int rffe_io_init(struct hisi_mipi_rffe_dev *di)
 {
 	int ret;
@@ -261,13 +235,13 @@ static int rffe_io_init(struct hisi_mipi_rffe_dev *di)
 		return -1;
 	}
 
-	ret = rffe_io_init_clk(di);
+	ret = devm_gpio_request_one(di->dev, di->mipi_rffe_clk,
+				    GPIOF_OUT_INIT_LOW, "rffe_clk_io");
 	if (ret)
 		return ret;
-	ret = rffe_io_init_data(di);
-	if (ret)
-		return ret;
-	return 0;
+
+	return devm_gpio_request_one(di->dev, di->mipi_rffe_data,
+				     GPIOF_OUT_INIT_LOW, "rffe_data_io");
 }
 
 static void ssc_head(struct hisi_mipi_rffe_dev *di)
@@ -1068,7 +1042,11 @@ static int hisi_mipi_rffe_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	rffe_io_init(di);
+	ret = rffe_io_init(di);
+	if (ret) {
+		dev_err(dev, "RFFE GPIO setup failed: %d\n", ret);
+		goto mipi_rffe_err;
+	}
 	hi6562_opt_regs_init(di);
 
 	np = di->dev->of_node;
