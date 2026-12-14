@@ -1,9 +1,6 @@
 /*
- * agent_allowed_ca.c
- *
- * allowed_ext_agent_ca list and functions
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: allowed_ext_agent_ca list and functions
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -21,6 +18,7 @@
 #include <securec.h>
 
 static struct ca_info g_allowed_ext_agent_ca[] = {
+#ifdef CONFIG_TZDRIVER
 	{
 		"/vendor/bin/hiaiserver",
 		1000,
@@ -38,6 +36,7 @@ biometrics.hwfacerecognize@1.1-service",
 		1000,
 		TEE_FACE_AGENT2_ID,
 	},
+#endif
 };
 
 int is_allowed_agent_ca(const struct ca_info *ca,
@@ -72,19 +71,4 @@ int is_allowed_agent_ca(const struct ca_info *ca,
 		ca->path, ca->agent_id);
 
 	return -EACCES;
-}
-
-bool is_third_party_agent(unsigned int agent_id)
-{
-	uint32_t i;
-	struct ca_info *tmp_ca = g_allowed_ext_agent_ca;
-	const uint32_t nr = ARRAY_SIZE(g_allowed_ext_agent_ca);
-
-	for (i = 0; i < nr; i++) {
-		if (tmp_ca->agent_id == agent_id)
-			return true;
-		tmp_ca++;
-	}
-
-	return false;
 }

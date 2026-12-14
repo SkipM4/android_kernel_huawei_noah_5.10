@@ -1,9 +1,6 @@
 /*
- * client_hash_auth.h
- *
- * function definition for CA code hash auth
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: function definition for CA code hash auth
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -31,9 +28,22 @@ int calc_client_auth_hash(struct tc_ns_dev_file *dev_file,
 static inline int calc_client_auth_hash(struct tc_ns_dev_file *dev_file,
 	struct tc_ns_client_context *context, struct tc_ns_session *session)
 {
+	(void)dev_file;
+	(void)context;
+	(void)session;
 	return 0;
 }
 
+#endif
+
+#ifdef CONFIG_AUTH_SUPPORT_UNAME
+#define MAX_NAME_LENGTH 256
+
+int tc_ns_get_uname(uint32_t uid, char *username, int buffer_len, uint32_t *out_len);
+#endif
+
+#ifdef CONFIG_AUTH_HASH
+int set_login_information_hash(struct tc_ns_dev_file *hash_dev_file);
 #endif
 
 #endif

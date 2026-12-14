@@ -1,9 +1,5 @@
 /*
- * tc_ns_log.h
- *
- * log func declaration
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -36,32 +32,32 @@ enum {
 #define tlogv(fmt, args...) \
 do { \
 	if (TZ_DEBUG_VERBOSE >= TEE_LOG_MASK) \
-		pr_info("([%s] %i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
+		pr_info("[%s] (%i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
 } while (0)
 
 
 #define tlogd(fmt, args...) \
 do { \
 	if (TZ_DEBUG_DEBUG >= TEE_LOG_MASK) \
-		pr_info("([%s] %i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
+		pr_info("[%s] (%i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
 } while (0)
 
 
 #define tlogi(fmt, args...) \
 do { \
 	if (TZ_DEBUG_INFO >= TEE_LOG_MASK) \
-		pr_info("([%s] %i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
+		pr_info("[%s] (%i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
 } while (0)
 
 
 #define tlogw(fmt, args...) \
 do { \
 	if (TZ_DEBUG_WARN >= TEE_LOG_MASK) \
-		pr_warn("([%s] %i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
+		pr_warn("[%s] (%i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args); \
 } while (0)
 
 
 #define tloge(fmt, args...) \
-		pr_err("([%s] %i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args)
+		pr_err("[%s] (%i, %s)%s: " fmt, MOD_TEE, current->pid, current->comm, __func__, ## args)
 
 #endif

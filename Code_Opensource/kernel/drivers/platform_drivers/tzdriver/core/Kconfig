@@ -54,3 +54,10 @@ config BIG_SESSION
 	depends on TZDRIVER
 	help
 	  TEEOS open more sessions
+
+config FFA_SUPPORT
+	bool "FFA Support Enable"
+	default n
+	depends on TZDRIVER
+	help
+	  FFA Support Enable

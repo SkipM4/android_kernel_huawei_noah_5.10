@@ -1330,7 +1330,7 @@ static void deal_task(struct task_item *item, struct task_struct *task, bool is_
 #ifdef CONFIG_TZDRIVER
 	if (any_dumped_num && is_tee_hungtask(task)) {
 		pr_info("hungtask: related to teeos detected, dump status\n");
-		wakeup_tc_siq();
+		wakeup_tc_siq(SIQ_DUMP_TIMEOUT);
 	}
 #endif
 	if (!is_called && (item->task_type & TASK_TYPE_WHITE)) {

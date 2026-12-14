@@ -1,9 +1,6 @@
 /*
- * cmd_monitor.h
- *
- * cmdmonitor function declaration
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: cmdmonitor function declaration
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -19,11 +16,18 @@
 
 #include "tzdebug.h"
 #include "teek_ns_client.h"
+#include "smc_smp.h"
 #include <linux/version.h>
 
 #if (KERNEL_VERSION(4, 14, 0) > LINUX_VERSION_CODE)
 #define TASK_COMM_LEN 16
 #endif
+
+enum {
+	TYPE_CRASH_TEE = 1,
+	TYPE_CRASH_TA = 2,
+	TYPE_KILLED_TA = 3,
+};
 
 /*
  * when cmd execute more than 25s in tee,
@@ -62,11 +66,13 @@ struct cmd_monitor *cmd_monitor_log(const struct tc_ns_smc_cmd *cmd);
 void cmd_monitor_reset_context(void);
 void cmd_monitor_logend(struct cmd_monitor *item);
 void init_cmd_monitor(void);
+void free_cmd_monitor(void);
 void do_cmd_need_archivelog(void);
-bool is_thread_reported(unsigned int tid);
+bool is_thread_reported(pid_t tid);
 void tzdebug_archivelog(void);
-void cmd_monitor_ta_crash(int32_t type);
+void cmd_monitor_ta_crash(int32_t type, const uint8_t *ta_uuid, uint32_t uuid_len);
 void memstat_report(void);
 void tzdebug_memstat(void);
+void get_time_spec(struct time_spec *time);
 
 #endif

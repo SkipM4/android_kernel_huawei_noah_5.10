@@ -1,9 +1,6 @@
 /*
- * declare_static_ion.h
- *
- * set static ion mem info.
- *
- * Copyright (c) 2020-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: set static ion mem info.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -19,9 +16,5 @@
 #include "static_ion_mem.h"
 
 void set_ion_mem_info(struct register_ion_mem_tag *memtag);
-
-#ifdef DEF_ENG
-void get_secos_mem(uint64_t *addr, uint32_t *size);
-#endif
 
 #endif

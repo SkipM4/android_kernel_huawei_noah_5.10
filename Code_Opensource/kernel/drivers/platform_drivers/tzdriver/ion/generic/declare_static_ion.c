@@ -1,9 +1,6 @@
 /*
- * declare_static_ion.c
- *
- * get and set static mem info.
- *
- * Copyright (c) 2020-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: get and set static mem info.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -22,7 +19,7 @@
 static u64 g_ion_mem_addr;
 static u64 g_ion_mem_size;
 
-static int supersonic_reserve_tee_mem(struct reserved_mem *rmem)
+static int supersonic_reserve_tee_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_ion_mem_addr = rmem->base;
@@ -40,7 +37,7 @@ RESERVEDMEM_OF_DECLARE(supersonic, "platform-supersonic",
 static u64 g_secfacedetect_mem_addr;
 static u64 g_secfacedetect_mem_size;
 
-static int secfacedetect_reserve_tee_mem(struct reserved_mem *rmem)
+static int secfacedetect_reserve_tee_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_secfacedetect_mem_addr = rmem->base;
@@ -57,7 +54,7 @@ RESERVEDMEM_OF_DECLARE(secfacedetect, "platform-secfacedetect",
 static u64 g_pt_addr = 0;
 static u64 g_pt_size = 0;
 
-static int reserve_pt_mem(struct reserved_mem *rmem)
+static int reserve_pt_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_pt_addr = rmem->base;
@@ -75,7 +72,7 @@ RESERVEDMEM_OF_DECLARE(pagetable, "platform-ai-pagetable",
 static u64 g_pp_addr = 0;
 static u64 g_pp_size = 0;
 
-static int reserve_pp_mem(struct reserved_mem *rmem)
+static int reserve_pp_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_pp_addr = rmem->base;
@@ -93,7 +90,7 @@ RESERVEDMEM_OF_DECLARE(ai_running, "platform-ai-running",
 static u64 g_voiceid_addr;
 static u64 g_voiceid_size;
 
-static int voiceid_reserve_tee_mem(struct reserved_mem *rmem)
+static int voiceid_reserve_tee_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_voiceid_addr = rmem->base;
@@ -110,7 +107,7 @@ RESERVEDMEM_OF_DECLARE(voiceid, "platform-voiceid",
 static u64 g_secos_ex_addr;
 static u64 g_secos_ex_size;
 
-static int secos_reserve_tee_mem(struct reserved_mem *rmem)
+static int secos_reserve_tee_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_secos_ex_addr = rmem->base;
@@ -127,7 +124,7 @@ RESERVEDMEM_OF_DECLARE(secos_ex, "platform-secos-ex",
 static u64 g_ion_ex_mem_addr;
 static u64 g_ion_ex_mem_size;
 
-static int supersonic_ex_reserve_tee_mem(struct reserved_mem *rmem)
+static int supersonic_ex_reserve_tee_mem(const struct reserved_mem *rmem)
 {
 	if (rmem) {
 		g_ion_ex_mem_addr = rmem->base;
@@ -160,7 +157,7 @@ void set_ion_mem_info(struct register_ion_mem_tag *memtag)
 		return;
 	}
 
-	tloge("ion mem static reserved for tee face=%d,finger=%d,voiceid=%d,"
+	tlogi("ion mem static reserved for tee face=%d,finger=%d,voiceid=%d,"
 		"secos=%d,finger-ex=%d,pt_size=%d,pp_size=%d\n",
 		(uint32_t)g_secfacedetect_mem_size, (uint32_t)g_ion_mem_size,
 		(uint32_t)g_voiceid_size, (uint32_t)g_secos_ex_size,
@@ -185,4 +182,3 @@ void set_ion_mem_info(struct register_ion_mem_tag *memtag)
 	memtag->size = pos;
 	return;
 }
-

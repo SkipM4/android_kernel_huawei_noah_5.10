@@ -15,3 +15,6 @@ obj-$(CONFIG_STATIC_ION) += mplat/declare_static_ion.o
 else
 obj-$(CONFIG_STATIC_ION) += generic/declare_static_ion.o
 endif
+
+EXTRA_CFLAGS += -I$(KERNEL_DIR)/drivers/platform_drivers/tzdriver/include
+EXTRA_CFLAGS += -include internal_functions.h

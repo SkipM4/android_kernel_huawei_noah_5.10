@@ -1,9 +1,5 @@
 /*
- * tz_pm.h
- *
- * suspend or freeze func declaration for tzdriver
- *
- * Copyright (c) 2020-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and

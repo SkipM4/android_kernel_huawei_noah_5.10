@@ -1,9 +1,6 @@
 /*
- * mem.c
- *
- * memory operation for gp sharedmem.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: memory operation for gp sharedmem.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -32,6 +29,7 @@
 #include "agent.h"
 #include "tc_ns_log.h"
 #include "mailbox_mempool.h"
+#include "internal_functions.h"
 #include "reserved_mempool.h"
 
 void tc_mem_free(struct tc_ns_shared_mem *shared_mem)
@@ -54,7 +52,7 @@ void tc_mem_free(struct tc_ns_shared_mem *shared_mem)
 static void init_shared_mem(struct tc_ns_shared_mem *sh, void *addr, size_t len)
 {
 	sh->kernel_addr = addr;
-	sh->len = len;
+	sh->len = (uint32_t)len;
 	sh->user_addr = INVALID_MAP_ADDR;
 	sh->user_addr_ca = INVALID_MAP_ADDR;
 	atomic_set(&sh->usage, 0);
@@ -72,8 +70,9 @@ struct tc_ns_shared_mem *tc_mem_allocate(size_t len)
 	shared_mem->mem_type = VMALLOC_TYPE;
 	len = ALIGN(len, SZ_4K);
 	if (exist_res_mem()) {
-		if (len > RESEVED_MAX_ALLOC_SIZE || len > RESERVED_MEM_POOL_SIZE) {
+		if (len > get_res_mem_slice_size()) {
 			tloge("allocate reserved mem size too large\n");
+			kfree(shared_mem);
 			return ERR_PTR(-EINVAL);
 		}
 		addr = reserved_mem_alloc(len);
@@ -92,7 +91,7 @@ struct tc_ns_shared_mem *tc_mem_allocate(size_t len)
 	}
 	addr = vmalloc_user(len);
 	if (!addr) {
-		tloge("alloc maibox failed\n");
+		tloge("alloc mailbox failed\n");
 		kfree(shared_mem);
 		return ERR_PTR(-ENOMEM);
 	}

@@ -1,4 +1,4 @@
-KERNEL_DIR :=$(srctree)
+KERNEL_DIR := $(srctree)
 
 ifneq ($(TARGET_BUILD_VARIANT),user)
 	ccflags-y += -DDEF_ENG

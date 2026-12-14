@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Huawei Technologies Co., Ltd. 2012-2020. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  * Description: tui agent for tui display and interact
  *
  * This software is licensed under the terms of the GNU General Public
@@ -14,7 +14,7 @@
 #ifndef TUI_H
 #define TUI_H
 
-#include "tc_ns_client.h"
+#include "teek_ns_client.h"
 #include "teek_client_type.h"
 
 #define TEE_TUI_AGENT_ID    0x54554944  /* TUID */
@@ -189,7 +189,7 @@ typedef struct tui_memory {
 extern int ts_tui_report_input(void *finger_data);
 extern int tui_fp_notify(void);
 int __init init_tui(const struct device *dev);
-void tui_exit(void);
+void free_tui(void);
 int tui_send_event(int event, struct teec_tui_parameter *tui_param);
 int register_tui_driver(tui_drv_init fun, const char *name,
 					 void *pdata);
@@ -208,35 +208,43 @@ void free_tui_caller_info(void);
 unsigned int tui_attach_device(void);
 void do_ns_tui_release(void);
 int is_tui_in_use(int pid_value);
+int tc_ns_tui_event(struct tc_ns_dev_file *dev_file, const void *argp);
+bool is_tui_agent(unsigned int agent_id);
 #else
+static inline bool is_tui_agent(unsigned int agent_id)
+{
+	(void)agent_id;
+	return false;
+}
+
 static inline int init_tui(const struct device *dev)
 {
+	(void)dev;
 	return 0;
 }
 
-static inline void tui_exit(void)
+static inline void free_tui(void)
 {
-}
-
-static inline int register_tui_driver(tui_drv_init fun,
-		const char *name, const void *pdata)
-{
-	return 0;
 }
 
 static inline void unregister_tui_driver(const char *name)
 {
+	(void)name;
 }
 
 static inline int send_tui_msg_config(int type, int val, const void *data)
 {
+	(void)type;
+	(void)val;
+	(void)data;
 	return 0;
 }
 
 static inline void set_tui_caller_info(unsigned int devid, int pid)
 {
+	(void)devid;
+	(void)pid;
 }
-
 static inline void free_tui_caller_info(void)
 {
 }
@@ -247,11 +255,19 @@ static inline unsigned int tui_attach_device(void)
 }
 static inline int is_tui_in_use(int pid_value)
 {
+	(void)pid_value;
 	return 0;
 }
 
 static inline void do_ns_tui_release(void)
 {
+}
+
+static inline int tc_ns_tui_event(struct tc_ns_dev_file *dev_file, const void *argp)
+{
+	(void)dev_file;
+	(void)argp;
+	return 0;
 }
 #endif
 

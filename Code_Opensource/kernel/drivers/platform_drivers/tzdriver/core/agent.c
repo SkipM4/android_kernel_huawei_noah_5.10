@@ -1,9 +1,5 @@
 /*
- * agent.c
- *
- * agent manager function, such as register and send cmd
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -41,20 +37,21 @@
 #include <linux/signal.h>
 #include <securec.h>
 #ifdef CONFIG_MM_VLTMM
-#include <mm_ion.h>
+#include <linux/platform_drivers/mm_ion.h>
 #endif
 #include "teek_client_constants.h"
 #include "teek_ns_client.h"
 #include "smc_smp.h"
 #include "mem.h"
+#include "tui.h"
 #include "tc_ns_log.h"
 #include "mailbox_mempool.h"
 #include "tc_client_driver.h"
 #include "cmdmonitor.h"
 #include "agent_rpmb.h"
-#include "tui.h"
 #include "ko_adapt.h"
-#include "tz_kthread_affinity.h"
+#include "internal_functions.h"
+#include "auth_base_impl.h"
 
 #define HASH_FILE_MAX_SIZE         (16 * 1024)
 #define AGENT_BUFF_SIZE            (4 * 1024)
@@ -107,13 +104,13 @@ char *get_proc_dpath(char *path, int path_len)
 		return NULL;
 	}
 
-	if (memset_s(path, path_len, '\0', MAX_PATH_SIZE)) {
+	if (memset_s(path, path_len, '\0', MAX_PATH_SIZE) != 0) {
 		tloge("memset error\n");
 		return NULL;
 	}
 
 	mm = get_task_mm(current);
-	if (check_mm_struct(mm)) {
+	if (check_mm_struct(mm) != 0) {
 		tloge("check mm_struct failed\n");
 		return NULL;
 	}
@@ -187,7 +184,7 @@ int check_ext_agent_access(uint32_t agent_id)
 	struct ca_info agent_ca = { {0}, 0, 0 };
 
 	ret = get_ca_path_and_uid(&agent_ca);
-	if (ret) {
+	if (ret != 0) {
 		tloge("get cp path or uid failed\n");
 		return ret;
 	}
@@ -220,16 +217,16 @@ static int send_set_smc_cmd(struct mb_cmd_pack *mb_pack,
 	mb_pack->operation.paramtypes = TEE_PARAM_TYPE_VALUE_INPUT |
 		(TEE_PARAM_TYPE_VALUE_INPUT << TEE_PARAM_NUM);
 	mb_pack->operation.params[0].value.a =
-		(unsigned int)virt_to_phys(buf_to_tee);
+		(unsigned int)mailbox_virt_to_phys((uintptr_t)buf_to_tee);
 	mb_pack->operation.params[0].value.b =
-		(uint64_t)virt_to_phys(buf_to_tee) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)buf_to_tee) >> ADDR_TRANS_NUM;
 	mb_pack->operation.params[1].value.a = buf_len;
 	smc_cmd->cmd_type = CMD_TYPE_GLOBAL;
 	smc_cmd->cmd_id = cmd_id;
-	smc_cmd->operation_phys = virt_to_phys(&mb_pack->operation);
+	smc_cmd->operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
 	smc_cmd->operation_h_phys =
-		(uint64_t)virt_to_phys(&mb_pack->operation) >> ADDR_TRANS_NUM;
-	if (tc_ns_smc(smc_cmd)) {
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
+	if (tc_ns_smc(smc_cmd) != 0) {
 		ret = -EPERM;
 		tloge("set native hash failed\n");
 	}
@@ -246,15 +243,16 @@ int tc_ns_set_native_hash(unsigned long arg, unsigned int cmd_id)
 	uint8_t *buf_to_tee = NULL;
 	struct mb_cmd_pack *mb_pack = NULL;
 
-	if (!inbuf)
-		return -EINVAL;
-
-	if (tc_ns_get_uid()) {
-		tloge("It is a fake tee agent\n");
+	ret = check_teecd_auth();
+	if (ret != 0) {
+		tloge("teecd or cadaemon auth failed, ret %d\n", ret);
 		return -EACCES;
 	}
 
-	if (get_buf_len(inbuf, &buf_len))
+	if (!inbuf)
+		return -EINVAL;
+
+	if (get_buf_len(inbuf, &buf_len) != 0)
 		return -EFAULT;
 
 	buf_to_tee = mailbox_alloc(buf_len, 0);
@@ -290,11 +288,6 @@ int tc_ns_late_init(unsigned long arg)
 	uint32_t index = (uint32_t)arg; /* index is uint32, no truncate risk */
 	struct mb_cmd_pack *mb_pack = NULL;
 
-	if (tc_ns_get_uid()) {
-		tloge("It is a fake tee agent\n");
-		return -EACCES;
-	}
-
 	mb_pack = mailbox_alloc_cmd_pack();
 	if (!mb_pack) {
 		tloge("alloc cmd pack failed\n");
@@ -306,9 +299,9 @@ int tc_ns_late_init(unsigned long arg)
 
 	smc_cmd.cmd_type = CMD_TYPE_GLOBAL;
 	smc_cmd.cmd_id = GLOBAL_CMD_ID_LATE_INIT;
-	smc_cmd.operation_phys = virt_to_phys(&mb_pack->operation);
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
 	smc_cmd.operation_h_phys =
-		(uint64_t)virt_to_phys(&mb_pack->operation) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
 
 	if (tc_ns_smc(&smc_cmd)) {
 		ret = -EPERM;
@@ -372,7 +365,7 @@ static void unmap_agent_buffer(struct smc_event_data *event_data)
 		return;
 
 	if (vm_munmap((unsigned long)(uintptr_t)event_data->agent_buff_user,
-		event_data->agent_buff_size))
+		event_data->agent_buff_size) != 0)
 		tloge("unmap failed\n");
 
 	event_data->agent_buff_user = NULL;
@@ -416,13 +409,11 @@ static int init_agent_context(unsigned int agent_id,
 	}
 	tlogd("agent-0x%x: returning client command", agent_id);
 
-#ifdef CONFIG_TEE_TUI
 	/* store tui working device for terminate tui when device is closed. */
-	if (agent_id == TEE_TUI_AGENT_ID) {
+	if (is_tui_agent(agent_id)) {
 		tloge("TEE_TUI_AGENT_ID: pid-%d", current->pid);
 		set_tui_caller_info(smc_cmd->dev_file_id, current->pid);
 	}
-#endif
 	isb();
 	wmb();
 
@@ -547,10 +538,6 @@ int tc_ns_wait_event(unsigned int agent_id)
 	int ret = -EINVAL;
 	struct smc_event_data *event_data = NULL;
 
-	if (tc_ns_get_uid() && check_ext_agent_access(agent_id)) {
-		tloge("It is a fake tee agent\n");
-		return -EPERM;
-	}
 	tlogd("agent %u waits for command\n", agent_id);
 
 	event_data = find_event_control(agent_id);
@@ -569,23 +556,11 @@ int tc_ns_sync_sys_time(const struct tc_ns_client_time *tc_ns_time)
 {
 	struct tc_ns_smc_cmd smc_cmd = { {0}, 0 };
 	int ret = 0;
-	struct tc_ns_client_time tmp_tc_ns_time = {0};
 	struct mb_cmd_pack *mb_pack = NULL;
 
 	if (!tc_ns_time) {
 		tloge("tc_ns_time is NULL input buffer\n");
 		return -EINVAL;
-	}
-
-	if (tc_ns_get_uid()) {
-		tloge("It is a fake tee agent\n");
-		return -EINVAL;
-	}
-
-	if (copy_from_user(&tmp_tc_ns_time, tc_ns_time,
-		sizeof(tmp_tc_ns_time))) {
-		tloge("copy from user failed\n");
-		return -EFAULT;
 	}
 
 	mb_pack = mailbox_alloc_cmd_pack();
@@ -594,11 +569,15 @@ int tc_ns_sync_sys_time(const struct tc_ns_client_time *tc_ns_time)
 		return -ENOMEM;
 	}
 
+	mb_pack->operation.paramtypes = TEE_PARAM_TYPE_VALUE_INPUT;
+	mb_pack->operation.params[0].value.a = tc_ns_time->seconds;
+	mb_pack->operation.params[0].value.b = tc_ns_time->millis;
+
 	smc_cmd.cmd_type = CMD_TYPE_GLOBAL;
 	smc_cmd.cmd_id = GLOBAL_CMD_ID_ADJUST_TIME;
-	smc_cmd.err_origin = tmp_tc_ns_time.seconds;
-	smc_cmd.ret_val = (int)tmp_tc_ns_time.millis;
-
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
+	smc_cmd.operation_h_phys =
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
 	if (tc_ns_smc(&smc_cmd)) {
 		tloge("tee adjust time failed, return error\n");
 		ret = -EPERM;
@@ -606,6 +585,46 @@ int tc_ns_sync_sys_time(const struct tc_ns_client_time *tc_ns_time)
 	mailbox_free(mb_pack);
 
 	return ret;
+}
+
+int sync_system_time_from_user(const struct tc_ns_client_time *user_time)
+{
+	int ret = 0;
+	struct tc_ns_client_time time = { 0 };
+
+	if (!user_time) {
+		tloge("user time is NULL input buffer\n");
+		return -EINVAL;
+	}
+
+	if (copy_from_user(&time, user_time, sizeof(time))) {
+		tloge("copy from user failed\n");
+		return -EFAULT;
+	}
+
+	ret = tc_ns_sync_sys_time(&time);
+	if (ret != 0)
+		tloge("sync system time from user failed, ret = 0x%x\n", ret);
+
+	return ret;
+}
+
+void sync_system_time_from_kernel(void)
+{
+	int ret = 0;
+	struct tc_ns_client_time time = { 0 };
+
+	struct time_spec kernel_time = {0};
+	get_time_spec(&kernel_time);
+
+	time.seconds = (uint32_t)kernel_time.ts.tv_sec;
+	time.millis = (uint32_t)(kernel_time.ts.tv_nsec / MS_TO_NS);
+
+	ret = tc_ns_sync_sys_time(&time);
+	if (ret != 0)
+		tloge("sync system time from kernel failed, ret = 0x%x\n", ret);
+
+	return;
 }
 
 static struct smc_event_data *check_response_access(unsigned int agent_id)
@@ -616,20 +635,12 @@ static struct smc_event_data *check_response_access(unsigned int agent_id)
 		tloge("Can't get event_data\n");
 		return NULL;
 	}
-
-	if (tc_ns_get_uid() &&
-		check_ext_agent_access(agent_id)) {
-		tloge("It is a fake tee agent\n");
-		put_agent_event(event_data);
-		return NULL;
-	}
-
 	return event_data;
 }
 
 static void process_send_event_response(struct smc_event_data *event_data)
 {
-	if (!event_data->ret_flag)
+	if (event_data->ret_flag == 0)
 		return;
 
 	event_data->ret_flag = 0;
@@ -666,7 +677,7 @@ void send_event_response(unsigned int agent_id)
 		return;
 	}
 
-	tloge("agent 0x%x sends answer back\n", agent_id);
+	tlogi("agent 0x%x sends answer back\n", agent_id);
 	atomic_set(&event_data->agent_ready, AGENT_CRASHED);
 	process_send_event_response(event_data);
 	put_agent_event(event_data);
@@ -675,7 +686,7 @@ void send_event_response(unsigned int agent_id)
 static void init_restart_agent_node(struct tc_ns_dev_file *dev_file,
 	struct smc_event_data *event_data)
 {
-	tloge("agent: 0x%x restarting\n", event_data->agent_id);
+	tlogi("agent: 0x%x restarting\n", event_data->agent_id);
 	event_data->ret_flag = 0;
 	event_data->owner = dev_file;
 	atomic_set(&event_data->agent_ready, AGENT_REGISTERED);
@@ -717,17 +728,6 @@ static int create_new_agent_node(struct tc_ns_dev_file *dev_file,
 	return 0;
 }
 
-static bool is_built_in_agent(unsigned int agent_id)
-{
-	if (agent_id == AGENT_FS_ID ||
-		agent_id == AGENT_MISC_ID ||
-		agent_id == AGENT_SOCKET_ID ||
-		agent_id == SECFILE_LOAD_AGENT_ID)
-		return true;
-
-	return false;
-}
-
 static unsigned long agent_buffer_map(unsigned long buffer, uint32_t size)
 {
 	struct vm_area_struct *vma = NULL;
@@ -750,7 +750,7 @@ static unsigned long agent_buffer_map(unsigned long buffer, uint32_t size)
 
 	ret = remap_pfn_range(vma, user_addr, buffer >> PAGE_SHIFT, size,
 		vma->vm_page_prot);
-	if (ret) {
+	if (ret != 0) {
 		tloge("remap agent buffer failed, err=%d", ret);
 		goto err_out;
 	}
@@ -767,12 +767,7 @@ err_out:
 static bool is_valid_agent(unsigned int agent_id,
 	unsigned int buffer_size, bool user_agent)
 {
-	if (tc_ns_get_uid() &&
-		check_ext_agent_access(agent_id)) {
-		tloge("It is a fake tee agent\n");
-		return false;
-	}
-
+	(void)agent_id;
 	if (user_agent && (buffer_size > SZ_4K)) {
 		tloge("size: %u of user agent's shared mem is invalid\n",
 			buffer_size);
@@ -840,15 +835,15 @@ static int register_agent_to_tee(unsigned int agent_id, const void *agent_buff,
 	mb_pack->operation.paramtypes = TEE_PARAM_TYPE_VALUE_INPUT |
 		(TEE_PARAM_TYPE_VALUE_INPUT << TEE_PARAM_NUM);
 	mb_pack->operation.params[0].value.a =
-		virt_to_phys(agent_buff);
+		mailbox_virt_to_phys((uintptr_t)agent_buff);
 	mb_pack->operation.params[0].value.b =
-		(uint64_t)virt_to_phys(agent_buff) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)agent_buff) >> ADDR_TRANS_NUM;
 	mb_pack->operation.params[1].value.a = agent_buff_size;
 	smc_cmd.cmd_type = CMD_TYPE_GLOBAL;
 	smc_cmd.cmd_id = GLOBAL_CMD_ID_REGISTER_AGENT;
-	smc_cmd.operation_phys = virt_to_phys(&mb_pack->operation);
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
 	smc_cmd.operation_h_phys =
-		(uint64_t)virt_to_phys(&mb_pack->operation) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
 	smc_cmd.agent_id = agent_id;
 
 	if (tc_ns_smc(&smc_cmd)) {
@@ -867,7 +862,7 @@ static int get_agent_buffer(struct smc_event_data *event_data,
 	if (user_agent) {
 		event_data->agent_buff_user =
 			(void *)(uintptr_t)agent_buffer_map(
-			virt_to_phys(event_data->agent_buff_kernel),
+			mailbox_virt_to_phys((uintptr_t)event_data->agent_buff_kernel),
 			event_data->agent_buff_size);
 		if (IS_ERR(event_data->agent_buff_user)) {
 			tloge("vm map agent buffer failed\n");
@@ -905,7 +900,7 @@ int tc_ns_register_agent(struct tc_ns_dev_file *dev_file,
 	if (!find_flag) {
 		ret = create_new_agent_node(dev_file, &event_data,
 			agent_id, &agent_buff, size_align);
-		if (ret)
+		if (ret != 0)
 			return ret;
 	}
 
@@ -919,7 +914,7 @@ int tc_ns_register_agent(struct tc_ns_dev_file *dev_file,
 		 * in tc_ns_unregister_agent
 		 */
 		ret = register_agent_to_tee(agent_id, agent_buff, size_align);
-		if (ret) {
+		if (ret != 0) {
 			unmap_agent_buffer(event_data);
 			goto release_rsrc;
 		}
@@ -940,56 +935,12 @@ release_rsrc:
 	return ret;
 }
 
-static int check_for_unregister_agent(unsigned int agent_id)
-{
-	bool check_value = false;
-
-	if (tc_ns_get_uid() && tc_ns_get_uid() != SYSTEM_UID) {
-		tloge("It is a fake tee agent\n");
-		return -EINVAL;
-	}
-
-	check_value = is_built_in_agent(agent_id);
-
-#ifdef CONFIG_TEE_TUI
-	check_value = check_value || (agent_id == TEE_TUI_AGENT_ID);
-#endif
-
-#ifdef CONFIG_RPMB_AGENT
-	check_value = check_value || (agent_id == TEE_RPMB_AGENT_ID);
-#endif
-	if (check_value) {
-		tloge("agent: 0x%x is not allowed to unregister\n", agent_id);
-		return -EINVAL;
-	}
-
-	return 0;
-}
-
-bool __attribute__((weak)) is_third_party_agent(unsigned int agent_id)
-{
-	(void)agent_id;
-
-	return false;
-}
-
 int tc_ns_unregister_agent(unsigned int agent_id)
 {
 	struct smc_event_data *event_data = NULL;
 	int ret = 0;
 	struct tc_ns_smc_cmd smc_cmd = { {0}, 0 };
 	struct mb_cmd_pack *mb_pack = NULL;
-
-	if (check_for_unregister_agent(agent_id))
-		return -EINVAL;
-	/*
-	 * if third party itself trigger unregister agent
-	 * we allow them to unregister.
-	 */
-	if (!is_third_party_agent(agent_id)) {
-		tloge("invalid agent id: 0x%x\n", agent_id);
-		return -EACCES;
-	}
 
 	event_data = find_event_control(agent_id);
 	if (!event_data || !event_data->agent_buff_kernel) {
@@ -1006,19 +957,19 @@ int tc_ns_unregister_agent(unsigned int agent_id)
 	mb_pack->operation.paramtypes = TEE_PARAM_TYPE_VALUE_INPUT |
 		(TEE_PARAM_TYPE_VALUE_INPUT << TEE_PARAM_NUM);
 	mb_pack->operation.params[0].value.a =
-		virt_to_phys(event_data->agent_buff_kernel);
+		mailbox_virt_to_phys((uintptr_t)event_data->agent_buff_kernel);
 	mb_pack->operation.params[0].value.b =
-		(uint64_t)virt_to_phys(event_data->agent_buff_kernel) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)event_data->agent_buff_kernel) >> ADDR_TRANS_NUM;
 	mb_pack->operation.params[1].value.a = SZ_4K;
 	smc_cmd.cmd_type = CMD_TYPE_GLOBAL;
 	smc_cmd.cmd_id = GLOBAL_CMD_ID_UNREGISTER_AGENT;
-	smc_cmd.operation_phys = virt_to_phys(&mb_pack->operation);
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
 	smc_cmd.operation_h_phys =
-		(uint64_t)virt_to_phys(&mb_pack->operation) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
 	smc_cmd.agent_id = agent_id;
 	tlogd("unregistering agent 0x%x\n", agent_id);
 
-	if (!tc_ns_smc(&smc_cmd)) {
+	if (tc_ns_smc(&smc_cmd) == 0) {
 		free_event_control(agent_id);
 	} else {
 		ret = -EPERM;
@@ -1072,7 +1023,7 @@ void send_crashed_event_response_all(const struct tc_ns_dev_file *dev_file)
 	spin_unlock_irqrestore(&g_agent_control.lock, flags);
 
 	for (i = 0; i < AGENT_MAX; i++) {
-		if (agent_id[i])
+		if (agent_id[i] != 0)
 			send_event_response(agent_id[i]);
 	}
 
@@ -1106,19 +1057,19 @@ static int def_tee_agent_work(void *instance)
 	while (!kthread_should_stop()) {
 		tlogd("%s agent loop++++\n", agent_instance->agent_name);
 		ret = tc_ns_wait_event(agent_instance->agent_id);
-		if (ret) {
+		if (ret != 0) {
 			tloge("%s wait event fail\n",
 				agent_instance->agent_name);
 			break;
 		}
 		if (agent_instance->tee_agent_work) {
 			ret = agent_instance->tee_agent_work(agent_instance);
-			if (ret)
+			if (ret != 0)
 				tloge("%s agent work fail\n",
 					agent_instance->agent_name);
 		}
 		ret = tc_ns_send_event_response(agent_instance->agent_id);
-		if (ret) {
+		if (ret != 0) {
 			tloge("%s send event response fail\n",
 				agent_instance->agent_name);
 			break;
@@ -1138,7 +1089,7 @@ static int def_tee_agent_run(struct tee_agent_kernel_ops *agent_instance)
 	ret = tc_ns_register_agent(&dev, agent_instance->agent_id,
 		agent_instance->agent_buff_size, &agent_instance->agent_buff,
 		false);
-	if (ret) {
+	if (ret != 0) {
 		tloge("register agent buffer fail,ret =0x%x\n", ret);
 		ret = -EINVAL;
 		goto out;
@@ -1149,7 +1100,7 @@ static int def_tee_agent_run(struct tee_agent_kernel_ops *agent_instance)
 		kthread_create(def_tee_agent_work, agent_instance,
 			"agent_%s", agent_instance->agent_name);
 	if (IS_ERR_OR_NULL(agent_instance->agent_thread)) {
-		tloge("kthread creat fail\n");
+		tloge("kthread create fail\n");
 		ret = PTR_ERR(agent_instance->agent_thread);
 		agent_instance->agent_thread = NULL;
 		goto out;
@@ -1166,11 +1117,11 @@ static int def_tee_agent_stop(struct tee_agent_kernel_ops *agent_instance)
 {
 	int ret;
 
-	if (tc_ns_send_event_response(agent_instance->agent_id))
+	if (tc_ns_send_event_response(agent_instance->agent_id) != 0)
 		tloge("failed to send response for agent %u\n",
 			agent_instance->agent_id);
 	ret = tc_ns_unregister_agent(agent_instance->agent_id);
-	if (ret)
+	if (ret != 0)
 		tloge("failed to unregister agent %u\n",
 			agent_instance->agent_id);
 	if (!IS_ERR_OR_NULL(agent_instance->agent_thread))
@@ -1221,7 +1172,7 @@ static int tee_agent_kernel_init(void)
 		else
 			tlogw("agent id %u has no init function\n",
 				agent_ops->agent_id);
-		if (ret) {
+		if (ret != 0) {
 			tloge("tee_agent_init %s failed\n",
 				agent_ops->agent_name);
 			continue;
@@ -1236,7 +1187,7 @@ static int tee_agent_kernel_init(void)
 			tlogw("agent id %u has no run function\n",
 				agent_ops->agent_id);
 
-		if (ret) {
+		if (ret != 0) {
 			tloge("tee_agent_run %s failed\n",
 				agent_ops->agent_name);
 			if (agent_ops->tee_agent_exit)
@@ -1304,15 +1255,29 @@ void agent_init(void)
 	INIT_LIST_HEAD(&g_tee_agent_list);
 
 	rpmb_agent_register();
-#ifdef CONFIG_MM_VLTMM
-	vltmm_agent_register();
+#if defined(CONFIG_MM_VLTMM) || defined(CONFIG_MEMORY_VLTMM)
+	(void)vltmm_agent_register();
 #endif
 	if (tee_agent_kernel_init())
 		tloge("tee agent kernel init failed\n");
 	return;
 }
 
-void agent_exit(void)
+void free_agent(void)
 {
+	struct smc_event_data *event_data = NULL;
+	struct smc_event_data *temp = NULL;
+	unsigned long flags;
+
 	tee_agent_kernel_exit();
+
+	spin_lock_irqsave(&g_agent_control.lock, flags);
+	list_for_each_entry_safe(event_data, temp, &g_agent_control.agent_list, head) {
+		list_del(&event_data->head);
+		unmap_agent_buffer(event_data);
+		mailbox_free(event_data->agent_buff_kernel);
+		event_data->agent_buff_kernel = NULL;
+		kfree(event_data);
+	}
+	spin_unlock_irqrestore(&g_agent_control.lock, flags);
 }

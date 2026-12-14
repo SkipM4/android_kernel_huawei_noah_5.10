@@ -1,9 +1,6 @@
 /*
- * log_cfg_api.h
- *
- * for log cfg api define
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: for log cfg api define
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -19,8 +16,8 @@
 
 #include <linux/types.h>
 
-#if (defined(CONFIG_BBOX_MEM) || defined(CONFIG_RDR_MEM) || \
-	defined(CONFIG_PAGES_MEM))
+#if ((defined(CONFIG_BBOX_MEM) || defined(CONFIG_RDR_MEM) || \
+	defined(CONFIG_PAGES_MEM)) && defined(CONFIG_TEELOG))
 int register_log_mem(uint64_t *addr, uint32_t *len);
 int register_log_exception(void);
 void report_log_system_error(void);
@@ -61,7 +58,6 @@ static inline void unmap_log_mem(const int *log_buffer)
 {
 	(void)log_buffer;
 }
-
 static inline void get_log_chown(const uid_t *user, const gid_t *group)
 {
 	(void)user;

@@ -1,9 +1,6 @@
 /*
- * cmd_monitor.c
- *
- * cmdmonitor function, monitor every cmd which is sent to TEE.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: cmdmonitor function, monitor every cmd which is sent to TEE.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -39,11 +36,11 @@
 
 #include "tc_ns_log.h"
 #include "smc_smp.h"
-#include "tui.h"
+#include "internal_functions.h"
 #include "mailbox_mempool.h"
 #include "tlogger.h"
 #include "log_cfg_api.h"
-#include "tz_kthread_affinity.h"
+#include "tui.h"
 
 static int g_cmd_need_archivelog;
 static LIST_HEAD(g_cmd_monitor_list);
@@ -60,14 +57,12 @@ static struct delayed_work g_cmd_monitor_work;
 static struct delayed_work g_cmd_monitor_work_archive;
 static struct delayed_work g_mem_stat;
 static int g_tee_detect_ta_crash;
+static struct tc_uuid g_crashed_ta_uuid;
 
-enum {
-	TYPE_CRASH_TA = 1,
-	TYPE_CRASH_TEE = 2,
-};
-
-static void get_time_spec(struct time_spec *time)
+void get_time_spec(struct time_spec *time)
 {
+	if (!time)
+		return;
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0))
 	time->ts = current_kernel_time();
 #else
@@ -100,11 +95,15 @@ void tzdebug_archivelog(void)
 		usecs_to_jiffies(0));
 }
 
-void cmd_monitor_ta_crash(int32_t type)
+void cmd_monitor_ta_crash(int32_t type, const uint8_t *ta_uuid, uint32_t uuid_len)
 {
-	g_tee_detect_ta_crash = ((type == TYPE_CRASH_TEE) ?
-		TYPE_CRASH_TEE : TYPE_CRASH_TA);
+	g_tee_detect_ta_crash = type;
+	if (g_tee_detect_ta_crash != TYPE_CRASH_TEE &&
+		ta_uuid != NULL && uuid_len == sizeof(struct tc_uuid))
+		(void)memcpy_s(&g_crashed_ta_uuid, sizeof(g_crashed_ta_uuid),
+			ta_uuid, uuid_len);
 	tzdebug_archivelog();
+	fault_monitor_start(type);
 }
 
 static int get_pid_name(pid_t pid, char *comm, size_t size)
@@ -127,14 +126,14 @@ static int get_pid_name(pid_t pid, char *comm, size_t size)
 	}
 
 	sret = strncpy_s(comm, size, task->comm, strlen(task->comm));
-	if (sret)
-		tloge("strncpy faild: errno = %d\n", sret);
+	if (sret != 0)
+		tloge("strncpy failed: errno = %d\n", sret);
 	put_task_struct(task);
 
 	return sret;
 }
 
-bool is_thread_reported(unsigned int tid)
+bool is_thread_reported(pid_t tid)
 {
 	bool ret = false;
 	struct cmd_monitor *monitor = NULL;
@@ -261,14 +260,14 @@ void memstat_report(void)
 
 	ret = get_tee_meminfo(meminfo);
 #ifdef CONFIG_TEE_LOG_EXCEPTION
-	if (!ret) {
+	if (ret == 0) {
 		tlogd("report imonitor\n");
 		report_imonitor(meminfo);
 	}
-#else
-	if (!ret)
-		tlogd("get meminfo failed\n");
 #endif
+	if (ret != 0)
+		tlogd("get meminfo failed\n");
+
 	mailbox_free(meminfo);
 }
 
@@ -339,6 +338,7 @@ static void show_timeout_cmd_info(struct cmd_monitor *monitor)
 {
 	long long timedif, timedif2;
 	struct time_spec nowtime;
+	int32_t time_in_sec;
 	get_time_spec(&nowtime);
 
 	/*
@@ -351,14 +351,14 @@ static void show_timeout_cmd_info(struct cmd_monitor *monitor)
 	/* timeout to 10s, we log the teeos log, and report */
 	if ((timedif > CMD_MAX_EXECUTE_TIME * S_TO_MS) && (!monitor->is_reported)) {
 		monitor->is_reported = true;
-		tlogw("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
+		tloge("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
 			"tname=%s, lastcmdid=%u, agent call count:%d, "
 			"running with timedif=%lld ms and report\n",
 			monitor->pid, monitor->pname, monitor->tid,
 			monitor->tname, monitor->lastcmdid,
 			monitor->agent_call_count, timedif);
 		/* threads out of white table need info dump */
-		tlogw("monitor: pid-%d", monitor->pid);
+		tloge("monitor: pid-%d", monitor->pid);
 		if (!is_tui_in_use(monitor->tid)) {
 			show_cmd_bitmap();
 			g_cmd_need_archivelog = 1;
@@ -368,13 +368,13 @@ static void show_timeout_cmd_info(struct cmd_monitor *monitor)
 
 	timedif2 = S_TO_MS * (nowtime.ts.tv_sec - monitor->lasttime.ts.tv_sec) +
 		(nowtime.ts.tv_nsec - monitor->lasttime.ts.tv_nsec) / S_TO_US;
-	int32_t time_in_sec = monitor->timer_index >= g_timer_nums ?
+	time_in_sec = monitor->timer_index >= g_timer_nums ?
 		g_timer_step[g_timer_nums - 1] : g_timer_step[monitor->timer_index];
 	if (timedif2 > time_in_sec * S_TO_MS) {
 		monitor->lasttime = nowtime;
-		monitor->timer_index = monitor->timer_index >= sizeof(g_timer_step) ?
-			sizeof(g_timer_step) : (monitor->timer_index + 1);
-		tlogw("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
+		monitor->timer_index = monitor->timer_index >= (int32_t)sizeof(g_timer_step) ?
+			(int32_t)sizeof(g_timer_step) : (monitor->timer_index + 1);
+		tloge("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
 			"lastcmdid=%u,agent call count:%d,timedif=%lld ms\n",
 			monitor->pid, monitor->pname, monitor->tid,
 			monitor->lastcmdid, monitor->agent_call_count,
@@ -391,7 +391,7 @@ static void cmd_monitor_tick(void)
 	list_for_each_entry_safe(monitor, tmp, &g_cmd_monitor_list, list) {
 		if (monitor->returned) {
 			g_cmd_monitor_list_size--;
-			tlogi("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
+			tlogd("[cmd_monitor_tick] pid=%d,pname=%s,tid=%d, "
 				"tname=%s,lastcmdid=%u,count=%d,agent call count=%d, "
 				"timetotal=%lld us returned, remained command(s)=%d\n",
 				monitor->pid, monitor->pname, monitor->tid, monitor->tname,
@@ -421,24 +421,44 @@ static void cmd_monitor_tickfn(struct work_struct *work)
 	tz_log_write();
 }
 
+#define MAX_CRASH_INFO_LEN 100
 static void cmd_monitor_archivefn(struct work_struct *work)
 {
 	(void)(work);
+	const char crash_prefix[] = "ta crash: ";
+	const char killed_prefix[] = "ta timeout and killed: ";
+	const char crash_info_get_failed[] = "ta crash: get uuid failed";
+	char buffer[MAX_CRASH_INFO_LEN] = {0};
+
 	if (tlogger_store_msg(CONFIG_TEE_LOG_ACHIVE_PATH,
 		sizeof(CONFIG_TEE_LOG_ACHIVE_PATH)) < 0)
 		tloge("[cmd_monitor_tick]tlogger store lastmsg failed\n");
 
-	if (g_tee_detect_ta_crash == TYPE_CRASH_TA) {
-#ifdef CONFIG_TEE_LOG_EXCEPTION
-		if (teeos_log_exception_archive(IMONITOR_TA_CRASH_EVENT_ID,
-			"ta crash") < 0)
-			tloge("log exception archive failed\n");
-#endif
-	}
-
 	if (g_tee_detect_ta_crash == TYPE_CRASH_TEE) {
 		tloge("detect teeos crash, panic\n");
 		report_log_system_panic();
+	} else if (g_tee_detect_ta_crash == TYPE_CRASH_TA ||
+		g_tee_detect_ta_crash == TYPE_KILLED_TA) {
+#ifdef CONFIG_TEE_LOG_EXCEPTION
+		const char *crash_info = buffer;
+		int ret = snprintf_s(buffer, sizeof(buffer), sizeof(buffer) - 1,
+			"%s%08x-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+			(g_tee_detect_ta_crash == TYPE_CRASH_TA) ? crash_prefix : killed_prefix,
+			g_crashed_ta_uuid.time_low, g_crashed_ta_uuid.time_mid,
+			g_crashed_ta_uuid.timehi_and_version,
+			g_crashed_ta_uuid.clockseq_and_node[0], g_crashed_ta_uuid.clockseq_and_node[1],
+			g_crashed_ta_uuid.clockseq_and_node[2], g_crashed_ta_uuid.clockseq_and_node[3],
+			g_crashed_ta_uuid.clockseq_and_node[4], g_crashed_ta_uuid.clockseq_and_node[5],
+			g_crashed_ta_uuid.clockseq_and_node[6], g_crashed_ta_uuid.clockseq_and_node[7]);
+		if (ret <= 0) {
+			tlogw("append crash info failed\n");
+			crash_info = crash_info_get_failed;
+		}
+		if (teeos_log_exception_archive(IMONITOR_TA_CRASH_EVENT_ID, crash_info) < 0)
+			tloge("log exception archive failed\n");
+		(void)memset_s(&g_crashed_ta_uuid, sizeof(g_crashed_ta_uuid),
+			0, sizeof(g_crashed_ta_uuid));
+#endif
 	}
 
 	g_tee_detect_ta_crash = 0;
@@ -450,7 +470,7 @@ static struct cmd_monitor *init_monitor_locked(void)
 
 	newitem = kzalloc(sizeof(*newitem), GFP_KERNEL);
 	if (ZERO_OR_NULL_PTR((unsigned long)(uintptr_t)newitem)) {
-		tloge("[cmd_monitor_tick]kzalloc faild\n");
+		tloge("[cmd_monitor_tick]kzalloc failed\n");
 		return NULL;
 	}
 
@@ -464,10 +484,10 @@ static struct cmd_monitor *init_monitor_locked(void)
 	newitem->pid = current->tgid;
 	newitem->tid = current->pid;
 	if (get_pid_name(newitem->pid, newitem->pname,
-		sizeof(newitem->pname)))
+		sizeof(newitem->pname)) != 0)
 		newitem->pname[0] = '\0';
 	if (get_pid_name(newitem->tid, newitem->tname,
-		sizeof(newitem->tname)))
+		sizeof(newitem->tname)) != 0)
 		newitem->tname[0] = '\0';
 	INIT_LIST_HEAD(&newitem->list);
 	list_add_tail(&newitem->list, &g_cmd_monitor_list);
@@ -574,5 +594,26 @@ void init_cmd_monitor(void)
 		(uintptr_t)&g_cmd_monitor_work_archive, cmd_monitor_archivefn);
 	INIT_DEFERRABLE_WORK((struct delayed_work *)
 		(uintptr_t)&g_mem_stat, memstat_work);
+}
 
+void free_cmd_monitor(void)
+{
+	struct cmd_monitor *monitor = NULL;
+	struct cmd_monitor *tmp = NULL;
+
+	mutex_lock(&g_cmd_monitor_lock);
+	list_for_each_entry_safe(monitor, tmp, &g_cmd_monitor_list, list) {
+		list_del(&monitor->list);
+		kfree(monitor);
+	}
+	mutex_unlock(&g_cmd_monitor_lock);
+
+	flush_delayed_work(&g_cmd_monitor_work);
+	flush_delayed_work(&g_cmd_monitor_work_archive);
+	flush_delayed_work(&g_mem_stat);
+	if (g_cmd_monitor_wq) {
+		flush_workqueue(g_cmd_monitor_wq);
+		destroy_workqueue(g_cmd_monitor_wq);
+		g_cmd_monitor_wq = NULL;
+	}
 }

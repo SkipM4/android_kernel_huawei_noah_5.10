@@ -1,9 +1,6 @@
 /*
- * rpmb_driver.h
- *
- * function declarment for rpmb
- *
- * Copyright (c) 2020-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: function declarment for rpmb
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and

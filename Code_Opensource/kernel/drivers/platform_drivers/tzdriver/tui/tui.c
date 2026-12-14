@@ -1,9 +1,6 @@
 /*
- * tui.c
- *
- * tui agent for tui display and interact
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: tui agent for tui display and interact
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -15,7 +12,6 @@
  * GNU General Public License for more details.
  */
 #include "tui.h"
-#include <linux/version.h>
 #include <linux/kthread.h>
 #include <linux/sched.h>
 #if (KERNEL_VERSION(5, 10, 0) <= LINUX_VERSION_CODE)
@@ -35,6 +31,7 @@
 #include <linux/time.h>
 #include <linux/timer.h>
 #include <linux/wait.h>
+#include <linux/version.h>
 #include <linux/ion.h>
 #include <linux/cma.h>
 #include <linux/module.h>
@@ -61,9 +58,14 @@
 #include "mailbox_mempool.h"
 #include <platform_include/basicplatform/linux/powerkey_event.h>
 #include <linux/platform_drivers/mm_ion.h>
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+#include "dpu_comp_mgr.h"
+#else
 #include <hisi_fb.h>
-#include "dynamic_mem.h"
-#include "tz_kthread_affinity.h"
+#endif
+#include "dynamic_ion_mem.h"
+#include "internal_functions.h"
+
 static void tui_poweroff_work_func(struct work_struct *work);
 static ssize_t tui_status_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf);
 static void tui_msg_del(const char *name);
@@ -96,7 +98,11 @@ static wait_queue_head_t g_tui_state_wq;
 static int g_tui_state_flag;
 static wait_queue_head_t g_tui_msg_wq;
 static int32_t g_tui_msg_flag;
+#if   defined CONFIG_TEE_TUI_DISPLAY_3_0
+static struct dpu_composer *g_dss_fd;
+#else
 static struct hisi_fb_data_type *g_dss_fd;
+#endif
 #define TUI_DSS_NAME         "DSS"
 #define TUI_GPIO_NAME        "fff0d000.gpio"
 #define TUI_TP_NAME          "tp"
@@ -104,6 +110,7 @@ static struct hisi_fb_data_type *g_dss_fd;
 
 /* EMUI 11.1 need use the ttf of HarmonyOSHans.ttf */
 #define TTF_NORMAL_BUFF_SIZE (20 * 1024 * 1024)
+
 #define TTF_NORMAL_FILE_PATH "/system/fonts/HarmonyOS_Sans_SC.ttf"
 
 /* 2M memory size is 2^21 */
@@ -148,13 +155,14 @@ static char *g_deinit_driver[DRIVER_NUM] = {TUI_DSS_NAME, TUI_TP_NAME, TUI_FP_NA
 #define UID_MAX_VAL          1000
 #define HIGH_VALUES          32
 #define ION_NENTS_FLAG       1
+#define INVALID_CFG_NAME     (-2)
 
 static tui_ion_mem g_tui_display_mem;
 static tui_ion_mem g_normal_font_mem;
 
 unsigned int get_frame_size(unsigned int num)
 {
-	if (num % ALIGN_M)
+	if (num % ALIGN_M != 0)
 		return (((num >> ALIGN_SIZE) + 1) << ALIGN_SIZE);
 	else
 		return num;
@@ -164,7 +172,7 @@ unsigned int get_tui_size(unsigned int num)
 {
 	unsigned int i;
 	for (i = DOWN_VAL; i < UP_VAL; i++)
-		if (!(num >> i))
+		if ((num >> i) == 0)
 			break;
 	return (unsigned int)1 << i;
 }
@@ -194,7 +202,7 @@ static size_t get_tui_font_file_size(void)
 	return ttf_file_stat.size;
 }
 
-static int check_ion_sg_table(struct sg_table *sg_table)
+static int check_ion_sg_table(const struct sg_table *sg_table)
 {
 	if (sg_table == NULL) {
 		tloge("invalid sgtable\n");
@@ -248,7 +256,7 @@ static int get_tui_ion_sglist(tui_ion_mem *tui_mem)
 		tui_mem->fb_phys_addr = tmp_tui_sglist->page_info[0].phys_addr;
 	}
 
-	tui_mem->tui_ion_phys_addr = virt_to_phys((void *)tmp_tui_sglist); // sglist phys-addr
+	tui_mem->tui_ion_phys_addr = mailbox_virt_to_phys((uintptr_t)(void *)tmp_tui_sglist); // sglist phys-addr
 	if (tui_mem->tui_ion_phys_addr == 0) {
 		tloge("Failed to get tmp_tui_sglist physaddr, configid=%d\n",
 		tui_mem->configid);
@@ -289,7 +297,7 @@ static void free_tui_font_mem(void)
 {
 	free_ion_mem(&g_normal_font_mem);
 	g_normal_load_flag = false;
-	tloge("normal tui font file freeed\n");
+	tloge("normal tui font file freed\n");
 }
 
 static int get_tui_font_mem(tui_ion_mem *tui_font_mem)
@@ -306,6 +314,38 @@ static int get_tui_font_mem(tui_ion_mem *tui_font_mem)
 }
 
 /* size is calculated dynamically according to the screen resolution */
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+static phys_addr_t get_frame_addr(void)
+{
+	int screen_r;
+	int ret;
+	bool check_params = false;
+	if(g_dss_fd == NULL)
+		return 0;
+
+	check_params = (g_dss_fd->comp.base.xres > MAX_SCREEN_RESOLUTION) ||
+		(g_dss_fd->comp.base.yres > MAX_SCREEN_RESOLUTION);
+	if (check_params) {
+		tloge("Horizontal resolution or Vertical resolution is too large\n");
+		return 0;
+	}
+	screen_r = g_dss_fd->comp.base.xres * g_dss_fd->comp.base.yres * COLOR_TYPE * BUFFER_NUM;
+	g_tui_display_mem.len = get_frame_size(screen_r);
+	ret = alloc_ion_mem(&g_tui_display_mem);
+	if (ret) {
+		tloge("Failed to alloc mem for tui display\n");
+		return 0;
+	}
+
+	if (get_tui_ion_sglist(&g_tui_display_mem)) {
+		tloge("get sglist failed\n");
+		free_ion_mem(&g_tui_display_mem);
+		return 0;
+	}
+
+	return g_tui_display_mem.fb_phys_addr;
+}
+#else
 static phys_addr_t get_frame_addr(void)
 {
 	int screen_r;
@@ -323,12 +363,12 @@ static phys_addr_t get_frame_addr(void)
 	screen_r = g_dss_fd->panel_info.xres * g_dss_fd->panel_info.yres * COLOR_TYPE * BUFFER_NUM;
 	g_tui_display_mem.len = get_frame_size(screen_r);
 	ret = alloc_ion_mem(&g_tui_display_mem);
-	if (ret) {
+	if (ret != 0) {
 		tloge("Failed to alloc mem for tui display\n");
 		return 0;
 	}
 
-	if (get_tui_ion_sglist(&g_tui_display_mem)) {
+	if (get_tui_ion_sglist(&g_tui_display_mem) != 0) {
 		tloge("get sglist failed\n");
 		free_ion_mem(&g_tui_display_mem);
 		return 0;
@@ -336,6 +376,7 @@ static phys_addr_t get_frame_addr(void)
 
 	return g_tui_display_mem.fb_phys_addr;
 }
+#endif
 
 void free_frame_addr(void)
 {
@@ -369,11 +410,11 @@ static int32_t tc_ns_register_tui_font_mem(tui_ion_mem *tui_font_mem,
 
 	mb_pack->operation.params[0].memref.size = (uint32_t)(tui_font_mem->size);
 	mb_pack->operation.params[0].memref.buffer = (uint32_t)(tui_font_mem->tui_ion_phys_addr & 0xFFFFFFFF);
-	mb_pack->operation.buffer_h_addr[0] = tui_font_mem->tui_ion_phys_addr >> 32;
+	mb_pack->operation.buffer_h_addr[0] = tui_font_mem->tui_ion_phys_addr >> HIGH_VALUES;
 	mb_pack->operation.params[1].value.a = font_file_size;
 
-	smc_cmd.operation_phys = (unsigned int)virt_to_phys(&mb_pack->operation);
-	smc_cmd.operation_h_phys = virt_to_phys(&mb_pack->operation) >> 32;
+	smc_cmd.operation_phys = (unsigned int)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
+	smc_cmd.operation_h_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> HIGH_VALUES;
 	if (tc_ns_smc(&smc_cmd)) {
 		ret = -EPERM;
 		tloge("send ttf mem info failed. ret = 0x%x\n", smc_cmd.ret_val);
@@ -506,14 +547,18 @@ int register_tui_driver(tui_drv_init fun, const char *name,
 		return -EINVAL;
 	}
 
-	if (!strncmp(name, TUI_DSS_NAME, (size_t)TUI_DRV_NAME_MAX)) {
+	if (strncmp(name, TUI_DSS_NAME, (size_t)TUI_DRV_NAME_MAX) == 0) {
 		if (pdata == NULL)
 			return -1;
 		else
+#if   defined CONFIG_TEE_TUI_DISPLAY_3_0
+			g_dss_fd = (struct dpu_composer *)pdata;
+#else
 			g_dss_fd = (struct hisi_fb_data_type *)pdata;
+#endif
 	}
 
-	if (!strncmp(name, TUI_TP_NAME, (size_t)TUI_DRV_NAME_MAX) && pdata == NULL)
+	if ((strncmp(name, TUI_TP_NAME, (size_t)TUI_DRV_NAME_MAX) == 0) && pdata == NULL)
 		return -1;
 
 	mutex_lock(&g_tui_drv_lock);
@@ -533,7 +578,7 @@ int register_tui_driver(tui_drv_init fun, const char *name,
 	if (tui_drv == NULL)
 		return -ENOMEM;
 
-	if (memset_s(tui_drv, sizeof(struct tui_drv_node), 0, sizeof(struct tui_drv_node))) {
+	if (memset_s(tui_drv, sizeof(struct tui_drv_node), 0, sizeof(struct tui_drv_node)) != 0) {
 		tloge("tui_drv memset failed");
 		kfree(tui_drv);
 		return -1;
@@ -597,7 +642,7 @@ static int add_tui_msg(int type, int val, void *data)
 	if (tui_msg == NULL)
 		return -ENOMEM;
 
-	if (memset_s(tui_msg, sizeof(*tui_msg), 0, sizeof(*tui_msg))){
+	if (memset_s(tui_msg, sizeof(*tui_msg), 0, sizeof(*tui_msg)) != 0) {
 		tloge("tui_msg memset failed");
 		kfree(tui_msg);
 		return -1;
@@ -620,8 +665,7 @@ static int add_tui_msg(int type, int val, void *data)
 static int32_t init_each_tui_driver(struct tui_drv_node *pos, int32_t secure)
 {
 	if (secure == 0) {
-		tlogd("drv(%s) state=%d,%d\n",
-			pos->name, secure, pos->state);
+		tlogi("drv(%s) state=%d,%d\n", pos->name, secure, pos->state);
 		if (pos->state == 0)
 			return 0;
 		if (pos->init_func(pos->pdata, secure) != 0)
@@ -630,8 +674,7 @@ static int32_t init_each_tui_driver(struct tui_drv_node *pos, int32_t secure)
 		/* set secure state will be proceed in tui msg */
 		pos->state = 0;
 	} else {
-		tlogd("init tui drv(%s) state=%d\n",
-			pos->name, secure);
+		tlogi("init tui drv(%s) state=%d\n", pos->name, secure);
 		/* when init, tp and dss should be async */
 		if (pos->init_func(pos->pdata, secure) != 0) {
 			pos->state = -1;
@@ -649,6 +692,43 @@ enum tui_driver_env {
 	SECURE_ENV = 1,
 };
 
+#define WAIT_POWER_ON_SLEEP_SPAN 20
+static int init_tui_dss_msg(const struct tui_drv_node *pos, int secure, int *count)
+{
+	if ((strncmp(TUI_DSS_NAME, pos->name, TUI_DRV_NAME_MAX) == 0) && (secure != 0)) {
+		tloge("init_tui_driver wait power on status---\n");
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+		while (!g_dss_fd->comp.power_on && (*count) < TIME_OUT_FOWER_ON) {
+#else
+		while (!g_dss_fd->panel_power_on && (*count) < TIME_OUT_FOWER_ON) {
+#endif
+			(*count)++;
+			msleep(WAIT_POWER_ON_SLEEP_SPAN);
+		}
+		if ((*count) == TIME_OUT_FOWER_ON) {
+			/* Time out. So return error. */
+			tloge("wait status time out\n");
+			return -1;
+		}
+		spin_lock(&g_tui_msg_lock);
+		tui_msg_del(TUI_DSS_NAME);
+		spin_unlock(&g_tui_msg_lock);
+	}
+	return 0;
+}
+
+static bool is_dss_registered(void) {
+	struct tui_drv_node *pos = NULL;
+#if ONLY_INIT_TP == DSS_TP_COUPLE_MODE
+	return true;
+#endif
+	list_for_each_entry(pos, &g_tui_drv_head, list) {
+		if (strncmp(TUI_DSS_NAME, pos->name, TUI_DRV_NAME_MAX) == 0)
+			return true;
+	}
+	return false;
+}
+
 /* WARNING: Too many leading tabs - consider code refactoring */
 /* secure : 0-unsecure, 1-secure */
 static int init_tui_driver(int secure)
@@ -658,6 +738,7 @@ static int init_tui_driver(int secure)
 	char **drv_array = g_deinit_driver;
 	int count = 0;
 	int i = 0;
+	int ret = 0;
 	if (g_dss_fd == NULL)
 		return -1;
 
@@ -669,39 +750,34 @@ static int init_tui_driver(int secure)
 		i++;
 		mutex_lock(&g_tui_drv_lock);
 
+		if (!is_dss_registered()) {
+			tloge("dss not registered\n");
+			mutex_unlock(&g_tui_drv_lock);
+			return -1;
+		}
+
 		/* Search all the tui_drv in their list */
 		list_for_each_entry(pos, &g_tui_drv_head, list) {
-			if (!strncmp(drv_name, pos->name, TUI_DRV_NAME_MAX)) {
-				if (!strncmp(TUI_TP_NAME, pos->name, TUI_DRV_NAME_MAX)) {
-					/* If the name is "tp", assign pos->pdata to g_tui_ctl */
-					g_tui_ctl->n2s.tp_info = (int)virt_to_phys(pos->pdata);
-					g_tui_ctl->n2s.tp_info_h_addr = virt_to_phys(pos->pdata) >> 32;
-				}
-				if (pos->init_func != 0) {
-					if (!strncmp(TUI_DSS_NAME, pos->name,
-						TUI_DRV_NAME_MAX) && secure) {
-						tloge("init_tui_driver wait power on status---\n");
-						while (!g_dss_fd->panel_power_on &&
-							   count < TIME_OUT_FOWER_ON) {
-							count++;
-							msleep(20);
-						}
-						if (count == TIME_OUT_FOWER_ON) {
-							/* Time out. So return error. */
-							mutex_unlock(&g_tui_drv_lock);
-							tloge("wait status time out\n");
-							return -1;
-						}
-						spin_lock(&g_tui_msg_lock);
-						tui_msg_del(TUI_DSS_NAME);
-						spin_unlock(&g_tui_msg_lock);
-					}
+			if (strncmp(drv_name, pos->name, TUI_DRV_NAME_MAX) != 0)
+				continue;
 
-					if (init_each_tui_driver(pos, secure) != 0) {
-						mutex_unlock(&g_tui_drv_lock);
-						return -1;
-					}
-				}
+			if (!strncmp(TUI_TP_NAME, pos->name, TUI_DRV_NAME_MAX)) {
+				/* If the name is "tp", assign pos->pdata to g_tui_ctl */
+				g_tui_ctl->n2s.tp_info = (int)virt_to_phys(pos->pdata);
+				g_tui_ctl->n2s.tp_info_h_addr = virt_to_phys(pos->pdata) >> HIGH_VALUES;
+			}
+			if (pos->init_func == 0)
+				continue;
+
+			ret = init_tui_dss_msg(pos, secure, &count);
+			if (ret != 0) {
+				mutex_unlock(&g_tui_drv_lock);
+				return ret;
+			}
+
+			if (init_each_tui_driver(pos, secure) != 0) {
+				mutex_unlock(&g_tui_drv_lock);
+				return -1;
 			}
 		}
 		mutex_unlock(&g_tui_drv_lock);
@@ -720,13 +796,13 @@ static int init_tui_driver(int secure)
 static int tui_cfg_filter(const char *name, bool ok)
 {
 	struct tui_drv_node *pos = NULL;
-	char find = 0;
+	int find = 0;
 	int lock_flag = 0;
 
 	/* Return error if name is invalid */
 	if (name == NULL) {
 		tloge("name is null");
-		return -2;
+		return INVALID_CFG_NAME;
 	}
 
 	/* some drivers may call send_tui_msg_config at the end
@@ -737,22 +813,23 @@ static int tui_cfg_filter(const char *name, bool ok)
 	if (!lock_flag)
 		mutex_lock(&g_tui_drv_lock);
 	list_for_each_entry(pos, &g_tui_drv_head, list) {
-		if (!strncmp(pos->name, name, TUI_DRV_NAME_MAX)) {
-			find = 1;
-			if (ok) {
-				pos->state = 1;
-			} else {
-				if (!lock_flag)
-					mutex_unlock(&g_tui_drv_lock);
-				return -1;
-			}
+		if (strncmp(pos->name, name, TUI_DRV_NAME_MAX) != 0)
+			continue;
+
+		find = 1;
+		if (ok) {
+			pos->state = 1;
+		} else {
+			if (!lock_flag)
+				mutex_unlock(&g_tui_drv_lock);
+			return -1;
 		}
 	}
 	if (!lock_flag)
 		mutex_unlock(&g_tui_drv_lock);
 
-	if (!find)
-		return -2;
+	if (find == 0)
+		return INVALID_CFG_NAME;
 
 	return 1;
 }
@@ -803,31 +880,31 @@ int send_tui_msg_config(int type, int val, void *data)
 		return -EINVAL;
 	}
 
-	if (CLASS_POLL_RUNNING == tui_poll_class(type)) {
+	if (tui_poll_class(type) == CLASS_POLL_RUNNING) {
 		tloge("invalid tui event type(%s) in config state\n", poll_event_type_name[type]);
 		return -EINVAL;
 	}
 
-	tlogd("send config event type %s(%s)\n", poll_event_type_name[type], (char *)data);
+	tlogi("send config event type %s(%s)\n", poll_event_type_name[type], (char *)data);
 
-	if (TUI_POLL_CFG_OK == type || TUI_POLL_CFG_FAIL == type) {
+	if (type == TUI_POLL_CFG_OK || type == TUI_POLL_CFG_FAIL) {
 		int cfg_ret;
 
 		cfg_ret = tui_cfg_filter((const char *)data, TUI_POLL_CFG_OK == type);
 		tlogd("tui driver(%s) cfg ret = %d\n", (char *)data, cfg_ret);
-		if (-2 == cfg_ret) {
+		if (cfg_ret == INVALID_CFG_NAME) {
 			tloge("tui cfg filter failed, cfg_ret = %d\n", cfg_ret);
 			return -EINVAL;
 		}
 	}
 
 	ret = add_tui_msg(type, val, data);
-	if (ret) {
+	if (ret != 0) {
 		tloge("add tui msg ret=%d\n", ret);
 		return ret;
 	}
 
-	tlogd("add config msg type %s\n", poll_event_type_name[type]);
+	tlogi("add config msg type %s\n", poll_event_type_name[type]);
 
 	/* wake up tui kthread */
 	wake_up(&g_tui_msg_wq);
@@ -856,22 +933,26 @@ static bool package_notch_msg(struct mb_cmd_pack *mb_pack, uint8_t **buf_to_tee,
 		TEE_PARAM_TYPE_VALUE_INPUT |
 		(TEE_PARAM_TYPE_VALUE_INPUT << TEE_PARAM_NUM);
 	mb_pack->operation.params[0].value.a =
-		(uint32_t)virt_to_phys(*buf_to_tee);
+		(uint32_t)mailbox_virt_to_phys((uintptr_t)*buf_to_tee);
 	mb_pack->operation.params[0].value.b =
-		(uint64_t)virt_to_phys(*buf_to_tee) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)*buf_to_tee) >> ADDR_TRANS_NUM;
 	mb_pack->operation.params[1].value.a = buf_len;
 	return true;
 }
 
 static void package_fold_msg(struct mb_cmd_pack *mb_pack,
-	struct teec_tui_parameter *tui_param)
+	const struct teec_tui_parameter *tui_param)
 {
 	mb_pack->operation.paramtypes = teec_param_types(TEE_PARAM_TYPE_VALUE_INPUT,
 			TEE_PARAM_TYPE_VALUE_INPUT,
 			TEE_PARAM_TYPE_VALUE_INPUT,
 			TEE_PARAM_TYPE_VALUE_INPUT);
 	mb_pack->operation.params[0].value.a = tui_param->notch;
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+	mb_pack->operation.params[0].value.b = make32(g_dss_fd->comp.base.xres, g_dss_fd->comp.base.yres);
+#else
 	mb_pack->operation.params[0].value.b = make32(g_dss_fd->panel_info.xres, g_dss_fd->panel_info.yres);
+#endif
 	mb_pack->operation.params[1].value.a = tui_param->phy_width;
 	mb_pack->operation.params[1].value.b = tui_param->phy_height;
 	mb_pack->operation.params[2].value.a = tui_param->width;
@@ -880,17 +961,23 @@ static void package_fold_msg(struct mb_cmd_pack *mb_pack,
 	mb_pack->operation.params[3].value.b = tui_param->display_state;
 }
 
+static bool check_uid_valid(uint32_t uid)
+{
+	return uid <= UID_MAX_VAL;
+}
+
 static int32_t tui_send_smc_cmd(int32_t event, struct mb_cmd_pack *mb_pack, struct tc_ns_smc_cmd smc_cmd)
 {
 	uint32_t uid;
 	kuid_t kuid;
-	int32_t ret;
 
 	kuid = current_uid();
 	uid = kuid.val;
 
-	if (uid > UID_MAX_VAL)
+	if (check_uid_valid(uid) == false) {
+		tloge("get invalid uid %d\n", uid);
 		return -1;
+	}
 
 	if ((event != TUI_POLL_CANCEL) && (event != TUI_POLL_NOTCH) && (event != TUI_POLL_FOLD)) {
 		tloge("no permission to send msg\n");
@@ -898,12 +985,13 @@ static int32_t tui_send_smc_cmd(int32_t event, struct mb_cmd_pack *mb_pack, stru
 	}
 
 	smc_cmd.cmd_type = CMD_TYPE_GLOBAL;
-	smc_cmd.operation_phys = virt_to_phys(&mb_pack->operation);
-	smc_cmd.operation_h_phys = virt_to_phys(&mb_pack->operation) >> HIGH_VALUES;
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
+	smc_cmd.operation_h_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> HIGH_VALUES;
 	smc_cmd.agent_id = event;
 	smc_cmd.uid = uid;
-
-	ret = tc_ns_smc(&smc_cmd);
+	livepatch_down_read_sem();
+	int32_t ret = tc_ns_smc(&smc_cmd);
+	livepatch_up_read_sem();
 	if (ret != 0) {
 		tloge("tc ns smc fail 0x%x", ret);
 		return ret;
@@ -918,12 +1006,24 @@ int tui_send_event(int event, struct teec_tui_parameter *tui_param)
 	int status_temp;
 	bool check_value = false;
 	uint8_t *buf_to_tee = NULL;
-	if (g_dss_fd == NULL || tui_param == NULL)
+
+	if (tui_param == NULL)
 		return -1;
 
-	status_temp = atomic_read(&g_tui_state);
-	check_value = (status_temp != TUI_STATE_UNUSED && g_dss_fd->panel_power_on) ||
-		TUI_POLL_NOTCH == event || TUI_POLL_FOLD == event;
+	if (event == TUI_POLL_NOTCH) {
+		check_value = true;
+	} else {
+		if (g_dss_fd == NULL)
+			return -1;
+
+		status_temp = atomic_read(&g_tui_state);
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+		check_value = (status_temp != TUI_STATE_UNUSED && g_dss_fd->comp.power_on) || event == TUI_POLL_FOLD;
+#else
+		check_value = (status_temp != TUI_STATE_UNUSED && g_dss_fd->panel_power_on) || event == TUI_POLL_FOLD;
+#endif
+	}
+
 	if (check_value) {
 		struct tc_ns_smc_cmd smc_cmd = { {0}, 0 };
 		struct mb_cmd_pack *mb_pack = NULL;
@@ -935,7 +1035,7 @@ int tui_send_event(int event, struct teec_tui_parameter *tui_param)
 			return -1;
 		}
 
-		switch(event){
+		switch(event) {
 		case TUI_POLL_CANCEL:
 			smc_cmd.cmd_id = GLOBAL_CMD_ID_TUI_EXCEPTION;
 			break;
@@ -943,6 +1043,7 @@ int tui_send_event(int event, struct teec_tui_parameter *tui_param)
 			if (!package_notch_msg(mb_pack, &buf_to_tee,
 				tui_param)) {
 				mailbox_free(mb_pack);
+				tloge("package notch msg failed\n");
 				return -1;
 			}
 			smc_cmd.cmd_id = GLOBAL_CMD_ID_TUI_NOTCH;
@@ -961,10 +1062,11 @@ int tui_send_event(int event, struct teec_tui_parameter *tui_param)
 			tloge("tui_send_smc_cmd error 0x%x", ret);
 
 		mailbox_free(mb_pack);
-		mailbox_free(buf_to_tee);
+		if (buf_to_tee != NULL)
+			mailbox_free(buf_to_tee);
 		return ret;
 	} else {
-		tlogd("tui unused no need send tui event!\n");
+		tlogi("tui unused no need send tui event!\n");
 		return 0;
 	}
 }
@@ -977,13 +1079,16 @@ static void tui_poweroff_work_func(struct work_struct *work)
 
 void tui_poweroff_work_start(void)
 {
-	tlogd("tui_poweroff_work_start----------\n");
+	tlogi("tui_poweroff_work_start----------\n");
 	if (g_dss_fd == NULL)
 		return;
 
-	if (atomic_read(&g_tui_state) != TUI_STATE_UNUSED
-		&& g_dss_fd->panel_power_on) {
-		tlogd("come in tui_poweroff_work_start state=%d--\n",
+#ifdef CONFIG_TEE_TUI_DISPLAY_3_0
+	if (atomic_read(&g_tui_state) != TUI_STATE_UNUSED && g_dss_fd->comp.power_on) {
+#else
+	if (atomic_read(&g_tui_state) != TUI_STATE_UNUSED && g_dss_fd->panel_power_on) {
+#endif
+		tlogi("come in tui_poweroff_work_start state=%d--\n",
 		atomic_read(&g_tui_state));
 		queue_work(system_wq, &tui_poweroff_work.work);
 	}
@@ -1099,11 +1204,11 @@ static int32_t process_tui_msg_dss(void)
 	/* Wait, until DSS init finishs */
 	spin_lock(&g_tui_msg_lock);
 	while (get_cfg_state(TUI_DSS_NAME) == 0) {
-		tlogd("waiting for dss tui msg\n");
+		tlogi("waiting for dss tui msg\n");
 		g_tui_msg_flag = 0;
 		spin_unlock(&g_tui_msg_lock);
 		wait_tui_msg();
-		tlogd("get dss init ok tui msg\n");
+		tlogi("get dss init ok tui msg\n");
 		spin_lock(&g_tui_msg_lock);
 	}
 	if (get_cfg_state(TUI_DSS_NAME) == -1) {
@@ -1125,11 +1230,11 @@ static int32_t process_tui_msg_tp(void)
 	spin_lock(&g_tui_msg_lock);
 #if ONLY_INIT_DSS != DSS_TP_COUPLE_MODE
 	while (get_cfg_state(TUI_TP_NAME) == 0) {
-		tlogd("waiting for tp tui msg\n");
+		tlogi("waiting for tp tui msg\n");
 		g_tui_msg_flag = 0;
 		spin_unlock(&g_tui_msg_lock);
 		wait_tui_msg();
-		tlogd("get tp init ok tui msg\n");
+		tlogi("get tp init ok tui msg\n");
 		spin_lock(&g_tui_msg_lock);
 	}
 	if (get_cfg_state(TUI_TP_NAME) == -1) {
@@ -1164,7 +1269,7 @@ fetch_msg:
 	g_tui_ctl->n2s.value = val;
 
 	if (!valid_msg(g_tui_ctl->n2s.event_type)) {
-		tlogd("refetch tui msg\n");
+		tlogi("refetch tui msg\n");
 		goto fetch_msg;
 	}
 }
@@ -1174,7 +1279,7 @@ static int init_tui_agent(void)
 	int ret;
 
 	ret = tc_ns_register_agent(NULL, TEE_TUI_AGENT_ID, SZ_4K, (void **)(&g_tui_ctl), false);
-	if (ret) {
+	if (ret != 0) {
 		tloge("register tui agent failed, ret = 0x%x\n", ret);
 		g_tui_ctl = NULL;
 		return -EFAULT;
@@ -1185,7 +1290,7 @@ static int init_tui_agent(void)
 
 static void exit_tui_agent(void)
 {
-	if (tc_ns_unregister_agent(TEE_TUI_AGENT_ID))
+	if (tc_ns_unregister_agent(TEE_TUI_AGENT_ID) != 0)
 		tloge("unregister tui agent failed\n");
 
 	g_tui_ctl = NULL;
@@ -1212,7 +1317,7 @@ int is_tui_in_use(int pid_value)
 	return 0;
 }
 
-void free_tui_caller_info()
+void free_tui_caller_info(void)
 {
 	atomic_set(&g_tui_attached_device, TUI_PID_CLEAR);
 	atomic_set(&g_tui_pid, TUI_PID_CLEAR);
@@ -1236,7 +1341,7 @@ static int agent_process_work_tui(void)
 	/* Wake up tui agent that will process the command */
 	wake_up(&event_data->wait_event_wq);
 
-	tlogd("agent 0x%x request, goto sleep, pe->run=%d\n",
+	tlogi("agent 0x%x request, goto sleep, pe->run=%d\n",
 		TEE_TUI_AGENT_ID, atomic_read(&event_data->ca_run));
 	wait_event(event_data->ca_pending_wq, atomic_read(&event_data->ca_run));
 	atomic_set(&event_data->ca_run, 0);
@@ -1251,7 +1356,7 @@ void do_ns_tui_release(void)
 		g_tui_ctl->s2n.command = TUI_CMD_EXIT;
 		g_tui_ctl->s2n.ret = -1;
 		tloge("exec tui do_ns_tui_release\n");
-		if (agent_process_work_tui())
+		if (agent_process_work_tui() != 0)
 			tloge("wake up tui agent error\n");
 	}
 }
@@ -1262,7 +1367,7 @@ static int32_t do_tui_ttf_work(void)
 	case TUI_CMD_LOAD_TTF:
 		ret = load_tui_font_file();
 		if (ret == 0) {
-			tlogd("=======succeed to load ttf\n");
+			tlogi("=======succeed to load ttf\n");
 			g_tui_ctl->n2s.event_type = TUI_POLL_CFG_OK;
 		} else {
 			tloge("Failed to load normal ttf ret is 0x%x\n", ret);
@@ -1272,7 +1377,7 @@ static int32_t do_tui_ttf_work(void)
 	case TUI_CMD_EXIT:
 		if (atomic_read(&g_tui_state) != TUI_STATE_UNUSED &&
 			atomic_dec_and_test(&g_tui_usage)) {
-			tlogd("tui disable\n");
+			tlogi("tui disable\n");
 			(void)init_tui_driver(UNSECURE_ENV);
 			free_frame_addr();
 			free_tui_font_mem();
@@ -1297,7 +1402,7 @@ static void process_tui_enable(void)
 	if (atomic_read(&g_tui_state) == TUI_STATE_CONFIG)
 		return;
 
-	tlogd("tui enable\n");
+	tlogi("tui enable\n");
 	set_tui_state(TUI_STATE_CONFIG);
 	/* do dss and tp init */
 	if (init_tui_driver(SECURE_ENV) != 0) {
@@ -1317,7 +1422,7 @@ static void process_tui_disable(void)
 		!atomic_dec_and_test(&g_tui_usage))
 		return;
 
-	tlogd("tui disable\n");
+	tlogi("tui disable\n");
 	(void)init_tui_driver(UNSECURE_ENV);
 	free_frame_addr();
 	free_tui_caller_info();
@@ -1328,7 +1433,7 @@ static void process_tui_pause(void)
 	if (atomic_read(&g_tui_state) == TUI_STATE_UNUSED)
 		return;
 
-	tlogd("tui pause\n");
+	tlogi("tui pause\n");
 	(void)init_tui_driver(UNSECURE_ENV);
 	set_tui_state(TUI_STATE_CONFIG);
 }
@@ -1353,7 +1458,7 @@ static int do_tui_config_work(void)
 		tlogd("enable tp irq cmd\n");
 		break;
 	case TUI_CMD_SET_STATE:
-		tlogd("tui set state %d\n", g_tui_ctl->s2n.value);
+		tlogi("tui set state %d\n", g_tui_ctl->s2n.value);
 		set_tui_state(g_tui_ctl->s2n.value);
 		break;
 	case TUI_CMD_START_DELAY_WORK:
@@ -1414,7 +1519,7 @@ static int tui_kthread_work_fn(void *data)
 {
 	int ret;
 	ret = init_tui_agent();
-	if (ret) {
+	if (ret != 0) {
 		tloge("init tui agent error, ret = %d\n", ret);
 		return ret;
 	}
@@ -1427,7 +1532,7 @@ static int tui_kthread_work_fn(void *data)
 
 		do_tui_work();
 
-		if (tc_ns_send_event_response(TEE_TUI_AGENT_ID))
+		if (tc_ns_send_event_response(TEE_TUI_AGENT_ID) != 0)
 			tloge("send event response error\n");
 	}
 
@@ -1451,14 +1556,14 @@ static ssize_t tui_dbg_state_read(struct file *filp,char __user *ubuf,
 	ret = snprintf_s(buf, READ_BUF, READ_BUF - 1, "tui state:%s\n",
 			 state_name[atomic_read(&g_tui_state)]);
 	if (ret < 0) {
-		tloge("tui dbg state read 1 snprintf is faile, ret = 0x%x\n", ret);
+		tloge("tui dbg state read 1 snprintf is failed, ret = 0x%x\n", ret);
 		return -EINVAL;
 	}
 	r = (unsigned int)ret;
 
 	ret = snprintf_s(buf + r, READ_BUF - r, READ_BUF - r - 1, "%s", "drv config state:");
 	if (ret < 0) {
-		tloge("tui dbg state read 2 snprintf is faile, ret = 0x%x\n", ret);
+		tloge("tui dbg state read 2 snprintf is failed, ret = 0x%x\n", ret);
 		return -EINVAL;
 	}
 	r += (unsigned int)ret;
@@ -1467,7 +1572,7 @@ static ssize_t tui_dbg_state_read(struct file *filp,char __user *ubuf,
 	list_for_each_entry(pos, &g_tui_drv_head, list) {
 		ret = snprintf_s(buf + r, READ_BUF - r, READ_BUF - r - 1, "%s-%s,", pos->name, 1 == pos->state ? "ok" : "no ok");
 		if (ret < 0) {
-			tloge("tui dbg state read 3 snprintf is faile, ret = 0x%x\n", ret);
+			tloge("tui dbg state read 3 snprintf is failed, ret = 0x%x\n", ret);
 			mutex_unlock(&g_tui_drv_lock);
 			return -EINVAL;
 		}
@@ -1485,6 +1590,7 @@ static const struct file_operations tui_dbg_state_fops = {
 	.read = tui_dbg_state_read,
 };
 
+#define MAX_SHOW_BUFF_LEN 32
 static ssize_t tui_status_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 {
 	int r;
@@ -1494,14 +1600,14 @@ static ssize_t tui_status_show(struct kobject *kobj, struct kobj_attribute *attr
 
 	g_tui_state_flag = 0;
 	r = wait_event_interruptible(g_tui_state_wq, g_tui_state_flag);
-	if (r) {
+	if (r != 0) {
 		tloge("get tui state is interrupted\n");
 		return r;
 	}
-	buf_len = 32;
+	buf_len = MAX_SHOW_BUFF_LEN;
 	r = snprintf_s(buf, buf_len, buf_len - 1, "%s", state_name[atomic_read(&g_tui_state)]);
 	if (r < 0) {
-		tloge("tui statue show snprintf is faile, ret = 0x%x\n", r);
+		tloge("tui statue show snprintf is failed, ret = 0x%x\n", r);
 		return -1;
 	}
 
@@ -1515,7 +1621,6 @@ static ssize_t tui_dbg_msg_read(struct file *filp, char __user *ubuf,
 	char buf[MSG_BUF] = {0};
 	int ret;
 	int i;
-	unsigned int r;
 	struct tui_drv_node *pos = NULL;
 
 	if (filp == NULL || ubuf == NULL || ppos == NULL)
@@ -1526,7 +1631,7 @@ static ssize_t tui_dbg_msg_read(struct file *filp, char __user *ubuf,
 	if (ret < 0)
 		return -EINVAL;
 
-	r = (unsigned int)ret;
+	unsigned int r = (unsigned int)ret;
 
 	/* event type list */
 	for (i = 0; i < TUI_POLL_MAX - 1; i++) {
@@ -1631,7 +1736,7 @@ static ssize_t tui_dbg_msg_write(struct file *filp,
 
 	tlogd("1: tokens:%s\n", tokens);
 	for (i = 0; i < TUI_POLL_MAX; i++) {
-		if (!strncmp(tokens, poll_event_type_name[i], strlen(poll_event_type_name[i]))) {
+		if (strncmp(tokens, poll_event_type_name[i], strlen(poll_event_type_name[i])) == 0) {
 			event_type = i;
 			break;
 		}
@@ -1646,7 +1751,7 @@ static ssize_t tui_dbg_msg_write(struct file *filp,
 		return -EFAULT;
 
 	tlogd("2: tokens:%s\n", tokens);
-	if (TUI_POLL_TP == event_type) {
+	if (event_type == TUI_POLL_TP) {
 		if (tui_dbg_process_tp((const char *)tokens, &begins) != 0)
 			return -EFAULT;
 	}
@@ -1712,6 +1817,7 @@ int __init init_tui(const struct device *class_dev)
 	sched_setscheduler_nocheck(g_tui_task, SCHED_FIFO, &param);
 	get_task_struct(g_tui_task);
 
+	tz_kthread_bind_mask(g_tui_task);
 	wake_up_process(g_tui_task);
 
 	INIT_LIST_HEAD(&g_tui_msg_head);
@@ -1747,7 +1853,7 @@ error2:
 	return retval;
 }
 
-void tui_exit(void)
+void free_tui(void)
 {
 	if(unregister_tui_powerkey_listener() < 0)
 		tloge("tui power key unregister failed\n");
@@ -1756,4 +1862,36 @@ void tui_exit(void)
 	debugfs_remove(g_dbg_dentry);
 	sysfs_remove_group(g_tui_kobj, &g_tui_attr_group);
 	kobject_put(g_tui_kobj);
+}
+
+int tc_ns_tui_event(struct tc_ns_dev_file *dev_file, const void *argp)
+{
+	struct teec_tui_parameter tui_param = {0};
+	int ret;
+
+	if (!dev_file || !argp) {
+		tloge("argp or dev is NULL\n");
+		return -EINVAL;
+	}
+
+	if (copy_from_user(&tui_param, argp, sizeof(tui_param))) {
+		tloge("copy from user failed\n");
+		return -ENOMEM;
+	}
+
+	if (tui_param.event_type == TUI_POLL_CANCEL ||
+		tui_param.event_type == TUI_POLL_NOTCH ||
+		tui_param.event_type == TUI_POLL_FOLD) {
+		ret = tui_send_event(tui_param.event_type, &tui_param);
+	} else {
+		tloge("no permission to send event\n");
+		ret = -EACCES;
+	}
+
+	return ret;
+}
+
+bool is_tui_agent(unsigned int agent_id)
+{
+	return agent_id == TEE_TUI_AGENT_ID;
 }

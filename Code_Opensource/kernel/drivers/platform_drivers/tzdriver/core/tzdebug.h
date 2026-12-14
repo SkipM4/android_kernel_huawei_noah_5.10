@@ -1,9 +1,5 @@
 /*
- * tzdebug.h
- *
- * for tzdriver debug
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -38,6 +34,6 @@ struct tee_mem {
 int get_tee_meminfo(struct tee_mem *meminfo);
 void tee_dump_mem(void);
 int tzdebug_init(void);
-void tzdebug_exit(void);
+void free_tzdebug(void);
 
 #endif

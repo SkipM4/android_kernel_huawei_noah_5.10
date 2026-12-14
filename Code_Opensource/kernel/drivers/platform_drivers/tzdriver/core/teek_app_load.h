@@ -1,9 +1,6 @@
 /*
- * teek_load_api.h
- *
- * function declaration for load app operations for kernel CA.
- *
- * Copyright (c) 2021-2021 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: function declaration for load app operations for kernel CA.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and

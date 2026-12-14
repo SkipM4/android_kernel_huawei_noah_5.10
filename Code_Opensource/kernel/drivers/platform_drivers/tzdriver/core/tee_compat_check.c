@@ -1,9 +1,6 @@
 /*
- * tee_compat_check.c
- *
- * check compatibility between tzdriver and tee.
- *
- * Copyright (c) 2021-2021 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: check compatibility between tzdriver and tee.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -21,7 +18,7 @@
 #include "teek_ns_client.h"
 #include "tc_ns_log.h"
 
-int32_t check_teeos_compat_level(uint32_t *buffer, uint32_t size)
+int32_t check_teeos_compat_level(const uint32_t *buffer, uint32_t size)
 {
 	const uint16_t major = TEEOS_COMPAT_LEVEL_MAJOR;
 	const uint16_t minor = TEEOS_COMPAT_LEVEL_MINOR;

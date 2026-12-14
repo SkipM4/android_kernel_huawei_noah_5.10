@@ -1,9 +1,6 @@
 /*
- * gp_op.c
- *
- * alloc global operation and pass params to TEE.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: alloc global operation and pass params to TEE.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -34,11 +31,6 @@
 #include <linux/slab.h>
 #include <asm/memory.h>
 #include <securec.h>
-
-#if ((defined CONFIG_ION_MM) || (defined CONFIG_ION_MM_SECSG))
-#include <linux/platform_drivers/mm_ion.h>
-#endif
-
 #include "teek_client_constants.h"
 #include "tc_ns_client.h"
 #include "agent.h"
@@ -46,10 +38,11 @@
 #include "smc_smp.h"
 #include "mem.h"
 #include "mailbox_mempool.h"
-#include "reserved_mempool.h"
 #include "tc_client_driver.h"
-#include "dynamic_ion_mem.h"
+#include "internal_functions.h"
+#include "reserved_mempool.h"
 #include "tlogger.h"
+#include "dynamic_ion_mem.h"
 
 #define MAX_SHARED_SIZE 0x100000      /* 1 MiB */
 
@@ -145,15 +138,6 @@ bool is_val_param(uint32_t param_type)
 	return false;
 }
 
-bool is_ion_param(uint32_t param_type)
-{
-	if (param_type == TEEC_ION_INPUT ||
-		param_type == TEEC_ION_SGLIST_INPUT)
-		return true;
-
-	return false;
-}
-
 static bool is_mem_param(uint32_t param_type)
 {
 	if (is_tmp_mem(param_type) || is_ref_mem(param_type))
@@ -163,59 +147,55 @@ static bool is_mem_param(uint32_t param_type)
 }
 
 /* Check the size and buffer addresses  have valid userspace addresses */
-static bool is_usr_refmem_valid(union tc_ns_client_param *client_param)
+static bool is_usr_refmem_valid(const union tc_ns_client_param *client_param)
 {
 	uint32_t size = 0;
+	uint64_t size_addr = client_param->memref.size_addr |
+		((uint64_t)client_param->memref.size_h_addr << ADDR_TRANS_NUM);
+	uint64_t buffer_addr = client_param->memref.buffer |
+		((uint64_t)client_param->memref.buffer_h_addr << ADDR_TRANS_NUM);
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 18) || \
 	LINUX_VERSION_CODE == KERNEL_VERSION(4, 19, 71))
-	if (!access_ok(VERIFY_READ,
-		(void *)(uintptr_t)client_param->memref.size_addr,
-		sizeof(uint32_t)))
+	if (access_ok(VERIFY_READ, (void *)(uintptr_t)size_addr, sizeof(uint32_t)) == 0)
 #else
-	if (!access_ok(
-		(void *)(uintptr_t)client_param->memref.size_addr,
-		sizeof(uint32_t)))
+	if (access_ok((void *)(uintptr_t)size_addr, sizeof(uint32_t)) == 0)
 #endif
 		return false;
 
-	get_user(size, (uint32_t *)(uintptr_t)client_param->memref.size_addr);
+	get_user(size, (uint32_t *)(uintptr_t)size_addr);
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 18) || \
 	LINUX_VERSION_CODE == KERNEL_VERSION(4, 19, 71))
-	if (!access_ok(VERIFY_READ,
-		(void *)(uintptr_t)client_param->memref.buffer, size))
+	if (access_ok(VERIFY_READ, (void *)(uintptr_t)buffer_addr, size) == 0)
 #else
-	if (!access_ok((void *)(uintptr_t)client_param->memref.buffer, size))
+	if (access_ok((void *)(uintptr_t)buffer_addr, size) == 0)
 #endif
 		return false;
 
 	return true;
 }
 
-static bool is_usr_valmem_valid(union tc_ns_client_param *client_param)
+static bool is_usr_valmem_valid(const union tc_ns_client_param *client_param)
 {
+	uint64_t a_addr = client_param->value.a_addr |
+		((uint64_t)client_param->value.a_h_addr << ADDR_TRANS_NUM);
+	uint64_t b_addr = client_param->value.b_addr |
+		((uint64_t)client_param->value.b_h_addr << ADDR_TRANS_NUM);
+
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 18) || \
 	LINUX_VERSION_CODE == KERNEL_VERSION(4, 19, 71))
-	if (!access_ok(VERIFY_READ,
-		(void *)(uintptr_t)client_param->value.a_addr,
-		sizeof(uint32_t)))
+	if (access_ok(VERIFY_READ, (void *)(uintptr_t)a_addr, sizeof(uint32_t)) == 0)
 #else
-	if (!access_ok(
-		(void *)(uintptr_t)client_param->value.a_addr,
-		sizeof(uint32_t)))
+	if (access_ok((void *)(uintptr_t)a_addr, sizeof(uint32_t)) == 0)
 #endif
 		return false;
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 18) || \
 	LINUX_VERSION_CODE == KERNEL_VERSION(4, 19, 71))
-	if (!access_ok(VERIFY_READ,
-		(void *)(uintptr_t)client_param->value.b_addr,
-		sizeof(uint32_t)))
+	if (access_ok(VERIFY_READ, (void *)(uintptr_t)b_addr, sizeof(uint32_t)) == 0)
 #else
-	if (!access_ok(
-		(void *)(uintptr_t)client_param->value.b_addr,
-		sizeof(uint32_t)))
+	if (access_ok((void *)(uintptr_t)b_addr, sizeof(uint32_t)) == 0)
 #endif
 		return false;
 
@@ -228,7 +208,7 @@ bool tc_user_param_valid(struct tc_ns_client_context *client_context,
 	union tc_ns_client_param *client_param = NULL;
 	unsigned int param_type;
 
-	if (check_user_param(client_context, index))
+	if (check_user_param(client_context, index) != 0)
 		return false;
 
 	client_param = &(client_context->params[index]);
@@ -271,10 +251,10 @@ int read_from_client(void *dest, size_t dest_size,
 		tloge("size is larger than dest_size or size is 0\n");
 		return -EINVAL;
 	}
-	if (!size)
+	if (size == 0)
 		return 0;
 
-	if (kernel_api) {
+	if (kernel_api != 0) {
 		ret = memcpy_s(dest, dest_size, src, size);
 		if (ret != EOK) {
 			tloge("memcpy fail. line=%d, s_ret=%d\n",
@@ -284,7 +264,7 @@ int read_from_client(void *dest, size_t dest_size,
 		return ret;
 	}
 	/* buffer is in user space(CA call TEE API) */
-	if (copy_from_user(dest, src, size)) {
+	if (copy_from_user(dest, src, size) != 0) {
 		tloge("copy from user failed\n");
 		return -EFAULT;
 	}
@@ -307,10 +287,10 @@ int write_to_client(void __user *dest, size_t dest_size,
 		return -EINVAL;
 	}
 
-	if (!size)
+	if (size == 0)
 		return 0;
 
-	if (kernel_api) {
+	if (kernel_api != 0) {
 		ret = memcpy_s(dest, dest_size, src, size);
 		if (ret != EOK) {
 			tloge("write to client fail. line=%d, ret=%d\n",
@@ -321,7 +301,7 @@ int write_to_client(void __user *dest, size_t dest_size,
 	}
 
 	/* buffer is in user space(CA call TEE API) */
-	if (copy_to_user(dest, src, size)) {
+	if (copy_to_user(dest, src, size) != 0) {
 		tloge("copy to user failed\n");
 		return -EFAULT;
 	}
@@ -341,12 +321,15 @@ static int update_input_data(const union tc_ns_client_param *client_param,
 	uint32_t buffer_size, void *temp_buf,
 	unsigned int param_type, uint8_t kernel_params)
 {
+	uint64_t buffer_addr;
 	if (!is_input_tempmem(param_type))
 		return 0;
 
+	buffer_addr = client_param->memref.buffer |
+		((uint64_t)client_param->memref.buffer_h_addr << ADDR_TRANS_NUM);
 	if (read_from_client(temp_buf, buffer_size,
-		(void *)(uintptr_t)client_param->memref.buffer,
-		buffer_size, kernel_params)) {
+		(void *)(uintptr_t)buffer_addr,
+		buffer_size, kernel_params) != 0) {
 		tloge("copy memref buffer failed\n");
 		return -EFAULT;
 	}
@@ -364,6 +347,7 @@ static int alloc_for_tmp_mem(const struct tc_call_params *call_params,
 	union tc_ns_client_param *client_param = NULL;
 	void *temp_buf = NULL;
 	uint32_t buffer_size = 0;
+	uint64_t size_addr;
 
 	/* this never happens */
 	if (index >= TEE_PARAM_NUM)
@@ -371,9 +355,11 @@ static int alloc_for_tmp_mem(const struct tc_call_params *call_params,
 
 	/* For compatibility sake we assume buffer size to be 32bits */
 	client_param = &(call_params->context->params[index]);
+	size_addr = client_param->memref.size_addr |
+		((uint64_t)client_param->memref.size_h_addr << ADDR_TRANS_NUM);
 	if (read_from_client(&buffer_size, sizeof(buffer_size),
-		(uint32_t __user *)(uintptr_t)client_param->memref.size_addr,
-		sizeof(uint32_t), kernel_params)) {
+		(uint32_t __user *)(uintptr_t)size_addr,
+		sizeof(uint32_t), kernel_params) != 0) {
 		tloge("copy memref.size_addr failed\n");
 		return -EFAULT;
 	}
@@ -381,6 +367,18 @@ static int alloc_for_tmp_mem(const struct tc_call_params *call_params,
 	if (buffer_size > MAX_SHARED_SIZE) {
 		tloge("buffer size %u from user is too large\n", buffer_size);
 		return -EFAULT;
+	}
+
+	op_params->mb_pack->operation.params[index].memref.size = buffer_size;
+	/* TEEC_MEMREF_TEMP_INPUT equal to TEE_PARAM_TYPE_MEMREF_INPUT */
+	op_params->trans_paramtype[index] = param_type;
+
+	if (buffer_size == 0) {
+		op_params->local_tmpbuf[index].temp_buffer = NULL;
+		op_params->local_tmpbuf[index].size = 0;
+		op_params->mb_pack->operation.params[index].memref.buffer = 0;
+		op_params->mb_pack->operation.buffer_h_addr[index] = 0;
+		return 0;
 	}
 
 	temp_buf = mailbox_alloc(buffer_size, MB_FLAG_ZERO);
@@ -392,16 +390,13 @@ static int alloc_for_tmp_mem(const struct tc_call_params *call_params,
 	op_params->local_tmpbuf[index].size = buffer_size;
 
 	if (update_input_data(client_param, buffer_size, temp_buf,
-		param_type, kernel_params))
+		param_type, kernel_params) != 0)
 		return -EFAULT;
 
 	op_params->mb_pack->operation.params[index].memref.buffer =
-		virt_to_phys(temp_buf);
+		mailbox_virt_to_phys((uintptr_t)temp_buf);
 	op_params->mb_pack->operation.buffer_h_addr[index] =
-		(uint64_t)virt_to_phys(temp_buf) >> ADDR_TRANS_NUM;
-	op_params->mb_pack->operation.params[index].memref.size = buffer_size;
-	/* TEEC_MEMREF_TEMP_INPUT equal to TEE_PARAM_TYPE_MEMREF_INPUT */
-	op_params->trans_paramtype[index] = param_type;
+		(unsigned int)(mailbox_virt_to_phys((uintptr_t)temp_buf) >> ADDR_TRANS_NUM);
 
 	return 0;
 }
@@ -409,9 +404,11 @@ static int alloc_for_tmp_mem(const struct tc_call_params *call_params,
 static int check_buffer_for_ref(uint32_t *buffer_size,
 	const union tc_ns_client_param *client_param, uint8_t kernel_params)
 {
+	uint64_t size_addr = client_param->memref.size_addr |
+		((uint64_t)client_param->memref.size_h_addr << ADDR_TRANS_NUM);
 	if (read_from_client(buffer_size, sizeof(*buffer_size),
-		(uint32_t __user *)(uintptr_t)client_param->memref.size_addr,
-		sizeof(uint32_t), kernel_params)) {
+		(uint32_t __user *)(uintptr_t)size_addr,
+		sizeof(uint32_t), kernel_params) != 0) {
 		tloge("copy memref.size_addr failed\n");
 		return -EFAULT;
 	}
@@ -422,8 +419,8 @@ static int check_buffer_for_ref(uint32_t *buffer_size,
 	return 0;
 }
 
-static bool is_refmem_offset_valid(struct tc_ns_shared_mem *shared_mem,
-	union tc_ns_client_param *client_param, uint32_t buffer_size)
+static bool is_refmem_offset_valid(const struct tc_ns_shared_mem *shared_mem,
+	const union tc_ns_client_param *client_param, uint32_t buffer_size)
 {
 	/*
 	 * arbitrary CA can control offset by ioctl, so in here
@@ -436,15 +433,15 @@ static bool is_refmem_offset_valid(struct tc_ns_shared_mem *shared_mem,
 	return false;
 }
 
-static bool is_phyaddr_valid(struct tc_ns_operation *operation, int index)
+static bool is_phyaddr_valid(const struct tc_ns_operation *operation, int index)
 {
 	/*
 	 * for 8G physical memory device, there is a chance that
 	 * operation->params[i].memref.buffer could be all 0,
 	 * buffer_h_addr cannot be 0 in the same time.
 	 */
-	if ((!operation->params[index].memref.buffer) &&
-		(!operation->buffer_h_addr[index])) {
+	if ((operation->params[index].memref.buffer == 0) &&
+		(operation->buffer_h_addr[index]) == 0) {
 		tloge("can not find shared buffer, exit\n");
 		return false;
 	}
@@ -452,7 +449,7 @@ static bool is_phyaddr_valid(struct tc_ns_operation *operation, int index)
 	return true;
 }
 
-static int set_operation_buffer(struct tc_ns_shared_mem *shared_mem, void *buffer_addr,
+static int set_operation_buffer(const struct tc_ns_shared_mem *shared_mem, void *buffer_addr,
 	uint32_t buffer_size, unsigned int index, struct tc_op_params *op_params)
 {
 	if (shared_mem->mem_type == RESERVED_TYPE) {
@@ -463,15 +460,15 @@ static int set_operation_buffer(struct tc_ns_shared_mem *shared_mem, void *buffe
 		op_params->mb_pack->operation.buffer_h_addr[index] =
 			res_mem_virt_to_phys((uintptr_t)buffer_addr) >> ADDR_TRANS_NUM;
 	} else {
-		buffer_addr = mailbox_copy_alloc(buffer_addr, buffer_size);
-		if (buffer_addr == NULL)
+		void *tmp_buffer_addr = mailbox_copy_alloc(buffer_addr, buffer_size);
+		if (tmp_buffer_addr == NULL)
 			return -ENOMEM;
 
-		op_params->mb_pack->operation.mb_buffer[index] = buffer_addr;
+		op_params->mb_pack->operation.mb_buffer[index] = tmp_buffer_addr;
 		op_params->mb_pack->operation.params[index].memref.buffer =
-			virt_to_phys(buffer_addr);
+			(unsigned int)mailbox_virt_to_phys((uintptr_t)tmp_buffer_addr);
 		op_params->mb_pack->operation.buffer_h_addr[index] =
-			(uint64_t)virt_to_phys(buffer_addr) >> ADDR_TRANS_NUM;
+			(unsigned int)((uint64_t)mailbox_virt_to_phys((uintptr_t)tmp_buffer_addr) >> ADDR_TRANS_NUM);
 	}
 	return 0;
 }
@@ -496,7 +493,7 @@ static int alloc_for_ref_mem(const struct tc_call_params *call_params,
 		return -EINVAL;
 
 	client_param = &(call_params->context->params[index]);
-	if (check_buffer_for_ref(&buffer_size, client_param, kernel_params))
+	if (check_buffer_for_ref(&buffer_size, client_param, kernel_params) != 0)
 		return -EINVAL;
 
 	op_params->mb_pack->operation.params[index].memref.buffer = 0;
@@ -504,8 +501,9 @@ static int alloc_for_ref_mem(const struct tc_call_params *call_params,
 	mutex_lock(&call_params->dev->shared_mem_lock);
 	list_for_each_entry(shared_mem,
 		&call_params->dev->shared_mem_list, head) {
-		if (shared_mem->user_addr !=
-			(void *)(uintptr_t)client_param->memref.buffer)
+		buffer_addr = (void *)(uintptr_t)(client_param->memref.buffer |
+			((uint64_t)client_param->memref.buffer_h_addr << ADDR_TRANS_NUM));
+		if (shared_mem->user_addr != buffer_addr)
 			continue;
 		if (!is_refmem_offset_valid(shared_mem, client_param,
 			buffer_size)) {
@@ -516,7 +514,7 @@ static int alloc_for_ref_mem(const struct tc_call_params *call_params,
 			client_param->memref.offset);
 
 		ret = set_operation_buffer(shared_mem, buffer_addr, buffer_size, index, op_params);
-		if (ret) {
+		if (ret != 0) {
 			tloge("set operation buffer failed\n");
 			break;
 		}
@@ -543,9 +541,14 @@ static int alloc_for_ref_mem(const struct tc_call_params *call_params,
 }
 
 static int transfer_shared_mem(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, uint8_t kernel_params,
+	const struct tc_op_params *op_params, uint8_t kernel_params,
 	uint32_t param_type, unsigned int index)
 {
+	(void)call_params;
+	(void)op_params;
+	(void)kernel_params;
+	(void)param_type;
+	(void)index;
 	tloge("invalid shared mem type\n");
 	return -1;
 }
@@ -556,25 +559,31 @@ static int transfer_client_value(const struct tc_call_params *call_params,
 {
 	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
 	union tc_ns_client_param *client_param = NULL;
+	uint64_t a_addr, b_addr;
 
 	/* this never happens */
 	if (index >= TEE_PARAM_NUM)
 		return -EINVAL;
 
 	client_param = &(call_params->context->params[index]);
+	a_addr = client_param->value.a_addr |
+		((uint64_t)client_param->value.a_h_addr << ADDR_TRANS_NUM);
+	b_addr = client_param->value.b_addr |
+		((uint64_t)client_param->value.b_h_addr << ADDR_TRANS_NUM);
+
 	if (read_from_client(&operation->params[index].value.a,
 		sizeof(operation->params[index].value.a),
-		(void *)(uintptr_t)client_param->value.a_addr,
+		(void *)(uintptr_t)a_addr,
 		sizeof(operation->params[index].value.a),
-		kernel_params)) {
+		kernel_params) != 0) {
 		tloge("copy valuea failed\n");
 		return -EFAULT;
 	}
 	if (read_from_client(&operation->params[index].value.b,
 		sizeof(operation->params[index].value.b),
-		(void *)(uintptr_t)client_param->value.b_addr,
+		(void *)(uintptr_t)b_addr,
 		sizeof(operation->params[index].value.b),
-		kernel_params)) {
+		kernel_params) != 0) {
 		tloge("copy valueb failed\n");
 		return -EFAULT;
 	}
@@ -583,219 +592,6 @@ static int transfer_client_value(const struct tc_call_params *call_params,
 	op_params->trans_paramtype[index] = param_type;
 	return 0;
 }
-
-#ifdef CONFIG_ION_MM_SECSG
-static void fill_sg_list(struct sg_table *ion_table,
-	uint32_t ion_list_num, struct sglist *tmp_sglist)
-{
-	uint32_t i;
-	struct page *page = NULL;
-	struct scatterlist *sg = NULL;
-
-	for_each_sg(ion_table->sgl, sg, ion_list_num, i) {
-		page = sg_page(sg);
-		tmp_sglist->page_info[i].phys_addr =
-			page_to_phys(page);
-		tmp_sglist->page_info[i].npages =
-			sg->length / PAGE_SIZE;
-	}
-}
-
-static int check_sg_list(struct sg_table *ion_table, uint32_t ion_list_num)
-{
-	struct scatterlist *sg = NULL;
-	uint32_t i;
-
-	for_each_sg(ion_table->sgl, sg, ion_list_num, i) {
-		if (!sg) {
-			tloge("an error sg when get ion sglist \n");
-			return -EFAULT;
-		}
-	}
-
-	return 0;
-}
-
-static int get_ion_sg_list_from_fd(uint32_t ion_shared_fd,
-	uint32_t ion_alloc_size, phys_addr_t *sglist_table,
-	size_t *ion_sglist_size)
-{
-	struct sg_table *ion_table = NULL;
-	struct sglist *tmp_sglist = NULL;
-	uint64_t ion_id = 0;
-	enum SEC_SVC ion_type = 0;
-	uint32_t ion_list_num = 0;
-	uint32_t sglist_size;
-
-	if (secmem_get_buffer(ion_shared_fd, &ion_table, &ion_id, &ion_type)) {
-		tloge("get ion table failed. \n");
-		return -EFAULT;
-	}
-
-	if (ion_type != SEC_DRM_TEE) {
-		if (ion_table->nents <= 0 || ion_table->nents > MAX_ION_NENTS)
-			return -EFAULT;
-		ion_list_num = (uint32_t)(ion_table->nents & INT_MAX);
-		if (check_sg_list(ion_table, ion_list_num) != 0)
-			return -EFAULT;
-	}
-	/* ion_list_num is less than 1024, so sglist_size won't flow */
-	sglist_size = sizeof(struct ion_page_info) * ion_list_num +
-		sizeof(*tmp_sglist);
-	tmp_sglist = (struct sglist *)mailbox_alloc(sglist_size, MB_FLAG_ZERO);
-	if (!tmp_sglist) {
-		tloge("sglist mem alloc failed\n");
-		return -ENOMEM;
-	}
-	tmp_sglist->sglist_size = (uint64_t)sglist_size;
-	tmp_sglist->ion_size = (uint64_t)ion_alloc_size;
-	tmp_sglist->info_length = (uint64_t)ion_list_num;
-	if (ion_type != SEC_DRM_TEE)
-		fill_sg_list(ion_table, ion_list_num, tmp_sglist);
-	else
-		tmp_sglist->ion_id = ion_id;
-
-	*sglist_table = virt_to_phys(tmp_sglist);
-	*ion_sglist_size = sglist_size;
-	return 0;
-}
-
-static int alloc_for_ion_sglist(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, uint8_t kernel_params,
-	uint32_t param_type, unsigned int index)
-{
-	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
-	size_t ion_sglist_size = 0;
-	phys_addr_t ion_sglist_addr = 0x0;
-	union tc_ns_client_param *client_param = NULL;
-	unsigned int ion_shared_fd = 0;
-	unsigned int ion_alloc_size;
-
-	/* this never happens */
-	if (index >= TEE_PARAM_NUM)
-		return -EINVAL;
-
-	client_param = &(call_params->context->params[index]);
-	if (read_from_client(&operation->params[index].value.a,
-		sizeof(operation->params[index].value.a),
-		(void *)(uintptr_t)client_param->value.a_addr,
-		sizeof(operation->params[index].value.a), kernel_params)) {
-		tloge("valuea copy failed\n");
-		return -EFAULT;
-	}
-	if (read_from_client(&operation->params[index].value.b,
-		sizeof(operation->params[index].value.b),
-		(void *)(uintptr_t)client_param->value.b_addr,
-		sizeof(operation->params[index].value.b), kernel_params)) {
-		tloge("valueb copy failed\n");
-		return -EFAULT;
-	}
-	ion_shared_fd = operation->params[index].value.a;
-	ion_alloc_size = operation->params[index].value.b;
-
-	if (get_ion_sg_list_from_fd(ion_shared_fd, ion_alloc_size,
-		&ion_sglist_addr, &ion_sglist_size)) {
-		tloge("get ion sglist failed, fd=%u\n", ion_shared_fd);
-		return -EFAULT;
-	}
-	op_params->local_tmpbuf[index].temp_buffer =
-		phys_to_virt(ion_sglist_addr);
-	op_params->local_tmpbuf[index].size = ion_sglist_size;
-
-	operation->params[index].memref.buffer = (unsigned int)ion_sglist_addr;
-	operation->buffer_h_addr[index] =
-		(uint64_t)ion_sglist_addr >> ADDR_TRANS_NUM;
-	operation->params[index].memref.size = (unsigned int)ion_sglist_size;
-	op_params->trans_paramtype[index] = param_type;
-
-	return 0;
-}
-#else
-static int alloc_for_ion_sglist(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, uint8_t kernel_params,
-	uint32_t param_type, unsigned int index)
-{
-	tloge("not support seg and releated feature!\n");
-	return -1;
-}
-#endif
-
-#ifdef CONFIG_ION_MM
-static int transfer_ion_params(struct tc_ns_operation *operation,
-	union tc_ns_client_param *client_param, uint8_t kernel_params,
-	unsigned int index)
-{
-	if (read_from_client(&operation->params[index].value.a,
-		sizeof(operation->params[index].value.a),
-		(void *)(uintptr_t)client_param->value.a_addr,
-		sizeof(operation->params[index].value.a), kernel_params)) {
-		tloge("value.a_addr copy failed\n");
-		return -EFAULT;
-	}
-
-	if (read_from_client(&operation->params[index].value.b,
-		sizeof(operation->params[index].value.b),
-		(void *)(uintptr_t)client_param->value.b_addr,
-		sizeof(operation->params[index].value.b), kernel_params)) {
-		tloge("value.b_addr copy failed\n");
-		return -EFAULT;
-	}
-
-	return 0;
-}
-
-static int alloc_for_ion(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, uint8_t kernel_params,
-	uint32_t param_type, unsigned int index)
-{
-	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
-	size_t drm_ion_size = 0;
-	phys_addr_t drm_ion_phys = 0x0;
-	struct dma_buf *drm_dma_buf = NULL;
-	union tc_ns_client_param *client_param = NULL;
-	unsigned int ion_shared_fd = 0;
-	int ret = 0;
-
-	/* this never happens */
-	if (index >= TEE_PARAM_NUM)
-		return -EINVAL;
-
-	client_param = &(call_params->context->params[index]);
-	if (transfer_ion_params(operation, client_param, kernel_params, index))
-		return -EFAULT;
-
-	ion_shared_fd = operation->params[index].value.a;
-	drm_dma_buf = dma_buf_get(ion_shared_fd);
-	if (IS_ERR_OR_NULL(drm_dma_buf)) {
-		tloge("drm dma buf is err, ret=%d fd=%u\n", ret, ion_shared_fd);
-		return -EFAULT;
-	}
-
-	ret = ion_secmem_get_phys(drm_dma_buf, &drm_ion_phys, &drm_ion_size);
-	if (ret) {
-		tloge("in %s err:ret=%d fd=%u\n", __func__, ret, ion_shared_fd);
-		dma_buf_put(drm_dma_buf);
-		return -EFAULT;
-	}
-
-	if (drm_ion_size > operation->params[index].value.b)
-		drm_ion_size = operation->params[index].value.b;
-	operation->params[index].value.a = (unsigned int)drm_ion_phys;
-	operation->params[index].value.b = (unsigned int)drm_ion_size;
-	op_params->trans_paramtype[index] = param_type;
-	dma_buf_put(drm_dma_buf);
-
-	return ret;
-}
-#else
-static inline int alloc_for_ion(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, uint8_t kernel_params,
-	uint32_t param_type, unsigned int index)
-{
-	tloge("not support ion and releated feature!\n");
-	return -1;
-}
-#endif
 
 static int alloc_operation(const struct tc_call_params *call_params,
 	struct tc_op_params *op_params)
@@ -841,10 +637,10 @@ static int alloc_operation(const struct tc_call_params *call_params,
 		else
 			tlogd("param type = TEEC_NONE\n");
 
-		if (ret)
+		if (ret != 0)
 			break;
 	}
-	if (ret) {
+	if (ret != 0) {
 		free_operation(call_params, op_params);
 		return ret;
 	}
@@ -859,11 +655,12 @@ static int alloc_operation(const struct tc_call_params *call_params,
 }
 
 static int update_tmp_mem(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, unsigned int index, bool is_complete)
+	const struct tc_op_params *op_params, unsigned int index, bool is_complete)
 {
 	union tc_ns_client_param *client_param = NULL;
 	uint32_t buffer_size;
 	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
+	uint64_t size_addr, buffer_addr;
 
 	if (index >= TEE_PARAM_NUM) {
 		tloge("tmp buf size or index is invalid\n");
@@ -872,11 +669,15 @@ static int update_tmp_mem(const struct tc_call_params *call_params,
 
 	buffer_size = operation->params[index].memref.size;
 	client_param = &(call_params->context->params[index]);
+	size_addr = client_param->memref.size_addr |
+		((uint64_t)client_param->memref.size_h_addr << ADDR_TRANS_NUM);
+	buffer_addr = client_param->memref.buffer |
+		((uint64_t)client_param->memref.buffer_h_addr << ADDR_TRANS_NUM);
 	/* Size is updated all the time */
-	if (write_to_client((void *)(uintptr_t)client_param->memref.size_addr,
+	if (write_to_client((void *)(uintptr_t)size_addr,
 		sizeof(buffer_size),
 		&buffer_size, sizeof(buffer_size),
-		call_params->dev->kernel_api)) {
+		call_params->dev->kernel_api) != 0) {
 		tloge("copy tempbuf size failed\n");
 		return -EFAULT;
 	}
@@ -891,12 +692,14 @@ static int update_tmp_mem(const struct tc_call_params *call_params,
 		tloge("memref.size has been changed larger than the initial\n");
 		return -EFAULT;
 	}
+	if (buffer_size == 0)
+		return 0;
 	/* Only update the buffer when the buffer size is valid in complete case */
-	if (write_to_client((void *)(uintptr_t)client_param->memref.buffer,
+	if (write_to_client((void *)(uintptr_t)buffer_addr,
 		operation->params[index].memref.size,
 		op_params->local_tmpbuf[index].temp_buffer,
 		operation->params[index].memref.size,
-		call_params->dev->kernel_api)) {
+		call_params->dev->kernel_api) != 0) {
 		tloge("copy tempbuf failed\n");
 		return -ENOMEM;
 	}
@@ -904,12 +707,13 @@ static int update_tmp_mem(const struct tc_call_params *call_params,
 }
 
 static int update_for_ref_mem(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, unsigned int index)
+	const struct tc_op_params *op_params, unsigned int index)
 {
 	union tc_ns_client_param *client_param = NULL;
 	uint32_t buffer_size;
 	unsigned int orig_size = 0;
 	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
+	uint64_t size_addr;
 
 	if (index >= TEE_PARAM_NUM) {
 		tloge("index is invalid\n");
@@ -919,19 +723,21 @@ static int update_for_ref_mem(const struct tc_call_params *call_params,
 	/* update size */
 	buffer_size = operation->params[index].memref.size;
 	client_param = &(call_params->context->params[index]);
+	size_addr = client_param->memref.size_addr |
+		((uint64_t)client_param->memref.size_h_addr << ADDR_TRANS_NUM);
 
 	if (read_from_client(&orig_size,
 		sizeof(orig_size),
-		(uint32_t __user *)(uintptr_t)client_param->memref.size_addr,
-		sizeof(orig_size), call_params->dev->kernel_api)) {
+		(uint32_t __user *)(uintptr_t)size_addr,
+		sizeof(orig_size), call_params->dev->kernel_api) != 0) {
 		tloge("copy orig memref.size_addr failed\n");
 		return -EFAULT;
 	}
 
-	if (write_to_client((void *)(uintptr_t)client_param->memref.size_addr,
+	if (write_to_client((void *)(uintptr_t)size_addr,
 		sizeof(buffer_size),
 		&buffer_size, sizeof(buffer_size),
-		call_params->dev->kernel_api)) {
+		call_params->dev->kernel_api) != 0) {
 		tloge("copy buf size failed\n");
 		return -EFAULT;
 	}
@@ -948,7 +754,7 @@ static int update_for_ref_mem(const struct tc_call_params *call_params,
 		if (memcpy_s(buffer_addr,
 			operation->sharemem[index]->len -
 			client_param->memref.offset,
-			operation->mb_buffer[index], buffer_size)) {
+			operation->mb_buffer[index], buffer_size) != 0) {
 			tloge("copy to sharemem failed\n");
 			return -EFAULT;
 		}
@@ -957,29 +763,35 @@ static int update_for_ref_mem(const struct tc_call_params *call_params,
 }
 
 static int update_for_value(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, unsigned int index)
+	const struct tc_op_params *op_params, unsigned int index)
 {
 	union tc_ns_client_param *client_param = NULL;
 	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
+	uint64_t a_addr, b_addr;
 
 	if (index >= TEE_PARAM_NUM) {
 		tloge("index is invalid\n");
 		return -EFAULT;
 	}
 	client_param = &(call_params->context->params[index]);
-	if (write_to_client((void *)(uintptr_t)client_param->value.a_addr,
+	a_addr = client_param->value.a_addr |
+		((uint64_t)client_param->value.a_h_addr << ADDR_TRANS_NUM);
+	b_addr = client_param->value.b_addr |
+		((uint64_t)client_param->value.b_h_addr << ADDR_TRANS_NUM);
+
+	if (write_to_client((void *)(uintptr_t)a_addr,
 		sizeof(operation->params[index].value.a),
 		&operation->params[index].value.a,
 		sizeof(operation->params[index].value.a),
-		call_params->dev->kernel_api)) {
+		call_params->dev->kernel_api) != 0) {
 		tloge("inc copy value.a_addr failed\n");
 		return -EFAULT;
 	}
-	if (write_to_client((void *)(uintptr_t)client_param->value.b_addr,
+	if (write_to_client((void *)(uintptr_t)b_addr,
 		sizeof(operation->params[index].value.b),
 		&operation->params[index].value.b,
 		sizeof(operation->params[index].value.b),
-		call_params->dev->kernel_api)) {
+		call_params->dev->kernel_api) != 0) {
 		tloge("inc copy value.b_addr failed\n");
 		return -EFAULT;
 	}
@@ -987,7 +799,7 @@ static int update_for_value(const struct tc_call_params *call_params,
 }
 
 static int update_client_operation(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, bool is_complete)
+	const struct tc_op_params *op_params, bool is_complete)
 {
 	int ret = 0;
 	uint32_t param_type;
@@ -997,7 +809,7 @@ static int update_client_operation(const struct tc_call_params *call_params,
 		return 0;
 
 	/* if paramTypes is NULL, no need to update */
-	if (!call_params->context->param_types)
+	if (call_params->context->param_types == 0)
 		return 0;
 
 	for (index = 0; index < TEE_PARAM_NUM; index++) {
@@ -1013,15 +825,14 @@ static int update_client_operation(const struct tc_call_params *call_params,
 			ret = update_for_value(call_params, op_params, index);
 		else
 			tlogd("param_type:%u don't need to update\n", param_type);
-		if (ret)
+		if (ret != 0)
 			break;
 	}
 	return ret;
 }
 
 
-static void free_operation(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params)
+static void free_operation(const struct tc_call_params *call_params, struct tc_op_params *op_params)
 {
 	uint32_t param_type;
 	uint32_t index;
@@ -1030,16 +841,15 @@ static void free_operation(const struct tc_call_params *call_params,
 	struct tc_ns_operation *operation = &op_params->mb_pack->operation;
 
 	for (index = 0; index < TEE_PARAM_NUM; index++) {
-		param_type = teec_param_type_get(
-			call_params->context->param_types, index);
+		param_type = teec_param_type_get(call_params->context->param_types, index);
 		if (is_tmp_mem(param_type)) {
 			/* free temp buffer */
 			temp_buf = local_tmpbuf[index].temp_buffer;
 			tlogd("free temp buf, i = %u\n", index);
-			if (virt_addr_valid(
-				(unsigned long)(uintptr_t)temp_buf) &&
-				!ZERO_OR_NULL_PTR(
-				(unsigned long)(uintptr_t)temp_buf)) {
+			/* if temp_buf from iomap instead of page_alloc, virt_addr_valid will return false */
+			if (!virt_addr_valid((unsigned long)(uintptr_t)temp_buf))
+				continue;
+			if (!ZERO_OR_NULL_PTR((unsigned long)(uintptr_t)temp_buf)) {
 				mailbox_free(temp_buf);
 				temp_buf = NULL;
 			}
@@ -1055,9 +865,10 @@ static void free_operation(const struct tc_call_params *call_params,
 		} else if (param_type == TEEC_ION_SGLIST_INPUT) {
 			temp_buf = local_tmpbuf[index].temp_buffer;
 			tlogd("free ion sglist buf, i = %u\n", index);
-			if (virt_addr_valid((uint64_t)(uintptr_t)temp_buf) &&
-				!ZERO_OR_NULL_PTR(
-				(unsigned long)(uintptr_t)temp_buf)) {
+			/* if temp_buf from iomap instead of page_alloc, virt_addr_valid will return false */
+			if (!virt_addr_valid((uint64_t)(uintptr_t)temp_buf))
+				continue;
+			if (!ZERO_OR_NULL_PTR((unsigned long)(uintptr_t)temp_buf)) {
 				mailbox_free(temp_buf);
 				temp_buf = NULL;
 			}
@@ -1066,7 +877,7 @@ static void free_operation(const struct tc_call_params *call_params,
 	}
 }
 
-static int is_clicall_params_vaild(const struct tc_call_params *call_params)
+static bool is_clicall_params_vaild(const struct tc_call_params *call_params)
 {
 	if (!call_params) {
 		tloge("call param is null");
@@ -1115,7 +926,7 @@ static int init_smc_cmd(const struct tc_call_params *call_params,
 
 	smc_cmd->cmd_type = global ? CMD_TYPE_GLOBAL : CMD_TYPE_TA;
 	if (memcpy_s(smc_cmd->uuid, sizeof(smc_cmd->uuid),
-		context->uuid, UUID_LEN)) {
+		context->uuid, UUID_LEN) != 0) {
 		tloge("memcpy uuid error\n");
 		return -EFAULT;
 	}
@@ -1128,30 +939,30 @@ static int init_smc_cmd(const struct tc_call_params *call_params,
 	smc_cmd->pid = current->tgid;
 
 	tlogv("current uid is %u\n", smc_cmd->uid);
-	if (context->param_types) {
+	if (context->param_types != 0) {
 		smc_cmd->operation_phys =
-			virt_to_phys(operation);
+			mailbox_virt_to_phys((uintptr_t)operation);
 		smc_cmd->operation_h_phys =
-			(uint64_t)virt_to_phys(operation) >> ADDR_TRANS_NUM;
+			(uint64_t)mailbox_virt_to_phys((uintptr_t)operation) >> ADDR_TRANS_NUM;
 	} else {
 		smc_cmd->operation_phys = 0;
 		smc_cmd->operation_h_phys = 0;
 	}
 	smc_cmd->login_method = context->login.method;
+
 	/* if smc from kernel CA, set login_method to TEEK_LOGIN_IDENTIFY */
 	if (call_params->dev->kernel_api == TEE_REQ_FROM_KERNEL_MODE)
 		smc_cmd->login_method = TEEK_LOGIN_IDENTIFY;
-
 
 	return 0;
 }
 
 static bool need_check_login(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params)
+	const struct tc_op_params *op_params)
 {
 	if (call_params->dev->pub_key_len == sizeof(uint32_t) &&
 		op_params->smc_cmd->cmd_id == GLOBAL_CMD_ID_OPEN_SESSION &&
-		current->mm && (call_params->flags & TC_CALL_GLOBAL))
+		current->mm && ((call_params->flags & TC_CALL_GLOBAL) != 0))
 		return true;
 
 	return false;
@@ -1167,13 +978,13 @@ static int check_login_for_encrypt(const struct tc_call_params *call_params,
 	if (need_check_login(call_params, op_params) && sess) {
 		if (memcpy_s(mb_pack->login_data, sizeof(mb_pack->login_data),
 			sess->auth_hash_buf,
-			sizeof(sess->auth_hash_buf))) {
+			sizeof(sess->auth_hash_buf)) != 0) {
 			tloge("copy login data failed\n");
 			return -EFAULT;
 		}
-		smc_cmd->login_data_phy = virt_to_phys(mb_pack->login_data);
+		smc_cmd->login_data_phy = mailbox_virt_to_phys((uintptr_t)mb_pack->login_data);
 		smc_cmd->login_data_h_addr =
-			(uint64_t)virt_to_phys(mb_pack->login_data) >> ADDR_TRANS_NUM;
+			(uint64_t)mailbox_virt_to_phys((uintptr_t)mb_pack->login_data) >> ADDR_TRANS_NUM;
 		smc_cmd->login_data_len = MAX_SHA_256_SZ * (NUM_OF_SO + 1);
 	} else {
 		smc_cmd->login_data_phy = 0;
@@ -1192,7 +1003,7 @@ static uint32_t get_uid_for_cmd(void)
 }
 
 static void reset_session_id(const struct tc_call_params *call_params,
-	struct tc_op_params *op_params, int tee_ret)
+	const struct tc_op_params *op_params, int tee_ret)
 {
 	bool need_reset = false;
 
@@ -1203,7 +1014,7 @@ static void reset_session_id(const struct tc_call_params *call_params,
 	 */
 	need_reset = ((call_params->flags & TC_CALL_GLOBAL) &&
 		call_params->context->cmd_id == GLOBAL_CMD_ID_OPEN_SESSION &&
-		tee_ret && tee_ret != TEEC_PENDING);
+		tee_ret && tee_ret != (int)TEEC_PENDING);
 	if (need_reset)
 		call_params->context->session_id = 0;
 	return;
@@ -1223,7 +1034,7 @@ static void pend_ca_thread(struct tc_ns_session *session,
 		 * use wait_event instead of wait_event_interruptible so
 		 * that ap suspend will not wake up the TEE wait call
 		 */
-		wait_event(wq->send_cmd_wq, wq->send_wait_flag);
+		wait_event(wq->send_cmd_wq, wq->send_wait_flag != 0);
 		wq->send_wait_flag = 0;
 	}
 	tlogv("operation start is :%d\n", smc_cmd->started);
@@ -1243,7 +1054,7 @@ static void release_tc_call_resource(const struct tc_call_params *call_params,
 	 * then del ion won't be triggered, so here tzdriver need to kill ion;
 	 * 2. when ta crash, tzdriver also need to kill ion;
 	 */
-	if (tee_ret == TEE_ERROR_TAGET_DEAD || tee_ret == TEEC_ERROR_GENERIC)
+	if (tee_ret == (int)TEE_ERROR_TAGET_DEAD || tee_ret == (int)TEEC_ERROR_GENERIC)
 		kill_ion_by_uuid((struct tc_uuid *)op_params->smc_cmd->uuid);
 
 	if (op_params->op_inited)
@@ -1259,12 +1070,10 @@ static int config_smc_cmd_context(const struct tc_call_params *call_params,
 	int ret;
 
 	ret = init_smc_cmd(call_params, op_params);
-	if (ret)
+	if (ret != 0)
 		return ret;
 
 	ret = check_login_for_encrypt(call_params, op_params);
-	if (ret)
-		return ret;
 
 	return ret;
 }
@@ -1272,10 +1081,10 @@ static int config_smc_cmd_context(const struct tc_call_params *call_params,
 static int handle_ta_pending(const struct tc_call_params *call_params,
 	struct tc_op_params *op_params, int *tee_ret)
 {
-	if (*tee_ret != TEEC_PENDING)
+	if (*tee_ret != (int)TEEC_PENDING)
 		return 0;
 
-	while (*tee_ret == TEEC_PENDING) {
+	while (*tee_ret == (int)TEEC_PENDING) {
 		pend_ca_thread(call_params->sess, op_params->smc_cmd);
 		*tee_ret = tc_ns_smc_with_no_nr(op_params->smc_cmd);
 	}
@@ -1288,15 +1097,15 @@ static int post_proc_smc_return(const struct tc_call_params *call_params,
 {
 	int ret;
 
-	if (tee_ret) {
+	if (tee_ret != 0) {
 		tloge("smc call ret 0x%x, cmd ret val 0x%x, origin %u\n", tee_ret,
 			op_params->smc_cmd->ret_val, op_params->smc_cmd->err_origin);
 		/* same as libteec_vendor, err from TEE, set ret positive */
 		ret = EFAULT;
-		if (tee_ret == TEEC_CLIENT_INTR)
+		if (tee_ret == (int)TEEC_CLIENT_INTR)
 			ret = -ERESTARTSYS;
 
-		if (tee_ret == TEEC_ERROR_SHORT_BUFFER)
+		if (tee_ret == (int)TEEC_ERROR_SHORT_BUFFER)
 			(void)update_client_operation(call_params, op_params, false);
 	} else {
 		tz_log_write();
@@ -1315,19 +1124,19 @@ int tc_client_call(const struct tc_call_params *call_params)
 	if (!is_clicall_params_vaild(call_params))
 		return -EINVAL;
 
-	if (alloc_for_client_call(&op_params))
+	if (alloc_for_client_call(&op_params) != 0)
 		return -ENOMEM;
 
 	op_params.smc_cmd->err_origin = TEEC_ORIGIN_COMMS;
 	op_params.smc_cmd->uid = get_uid_for_cmd();
-	if (call_params->context->param_types) {
+	if (call_params->context->param_types != 0) {
 		ret = alloc_operation(call_params, &op_params);
-		if (ret)
+		if (ret != 0)
 			goto free_src;
 	}
 
 	ret = config_smc_cmd_context(call_params, &op_params);
-	if (ret)
+	if (ret != 0)
 		goto free_src;
 
 	tee_ret = tc_ns_smc(op_params.smc_cmd);
@@ -1335,7 +1144,7 @@ int tc_client_call(const struct tc_call_params *call_params)
 	reset_session_id(call_params, &op_params, tee_ret);
 
 	ret = handle_ta_pending(call_params, &op_params, &tee_ret);
-	if (ret)
+	if (ret != 0)
 		goto free_src;
 
 	ret = post_proc_smc_return(call_params, &op_params, tee_ret);

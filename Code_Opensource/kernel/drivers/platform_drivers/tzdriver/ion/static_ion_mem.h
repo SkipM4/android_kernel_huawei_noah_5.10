@@ -1,9 +1,6 @@
 /*
- * static_ion_mem.h
- *
- * memory init, register for mailbox pool.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: memory init, register for mailbox pool.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -35,31 +32,12 @@ enum static_mem_tag {
 };
 
 #ifdef CONFIG_STATIC_ION
-
 int tc_ns_register_ion_mem(void);
-
 #else
-
 static inline int tc_ns_register_ion_mem(void)
 {
 	return 0;
 }
-
-#endif
-
-#if defined(CONFIG_STATIC_ION) && defined(DEF_ENG)
-
-void secos_addr_test(bool read, uint32_t offset, uint32_t value);
-
-#else
-
-static inline void secos_addr_test(bool read, uint32_t offset, uint32_t value)
-{
-	(void)read;
-	(void)offset;
-	(void)value;
-}
-
 #endif
 
 #endif

@@ -1,9 +1,6 @@
 /*
- * client_hash_auth.c
- *
- * function for CA code hash auth
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: function for CA code hash auth
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -19,7 +16,7 @@
 #include <linux/mutex.h>
 #include <linux/types.h>
 #include <linux/rwsem.h>
-
+#ifdef CONFIG_CLIENT_AUTH
 #include <linux/mm.h>
 #include <linux/dcache.h>
 #include <linux/mm_types.h>
@@ -27,21 +24,21 @@
 #include <linux/cred.h>
 #include <linux/slab.h>
 #include <linux/sched/mm.h>
+#endif
+#include <securec.h>
 
 #include "tc_ns_log.h"
 #include "auth_base_impl.h"
 
+
 #if defined(CONFIG_ANDROID_HIDL) || defined(CONFIG_MDC_HAL_AUTH)
 
-static int check_proc_state(bool *is_hidl, struct task_struct **hidl_struct,
+static int check_proc_state(bool is_hidl, struct task_struct **hidl_struct,
 	const struct tc_ns_client_context *context)
 {
 	bool check_value = false;
 
-	if (context->calling_pid)
-		*is_hidl = true;
-
-	if (*is_hidl) {
+	if (is_hidl) {
 		rcu_read_lock();
 		*hidl_struct = pid_task(find_vpid(context->calling_pid),
 			PIDTYPE_PID);
@@ -61,7 +58,7 @@ static int check_proc_state(bool *is_hidl, struct task_struct **hidl_struct,
 	return EOK;
 }
 
-static int get_hidl_client_task(bool *is_hidl_task, struct tc_ns_client_context *context,
+static int get_hidl_client_task(bool is_hidl_task, struct tc_ns_client_context *context,
 	struct task_struct **cur_struct)
 {
 	int ret;
@@ -81,6 +78,7 @@ static int get_hidl_client_task(bool *is_hidl_task, struct tc_ns_client_context 
 
 #endif
 
+#ifdef CONFIG_CLIENT_AUTH
 #define LIBTEEC_CODE_PAGE_SIZE 8
 #define DEFAULT_TEXT_OFF 0
 #define LIBTEEC_NAME_MAX_LEN 50
@@ -288,7 +286,24 @@ int calc_client_auth_hash(struct tc_ns_dev_file *dev_file,
 	}
 
 #if defined(CONFIG_ANDROID_HIDL) || defined(CONFIG_MDC_HAL_AUTH)
-	ret = get_hidl_client_task(&is_hidl_srvc, context, &cur_struct);
+	if (!current->mm) {
+		tlogd("kernel thread need not check\n");
+		ret = ENTER_BYPASS_CHANNEL;
+	} else {
+		/* for HO and MDC\DC */
+		ret = check_hidl_auth();
+	}
+	if (ret != CHECK_ACCESS_SUCC) {
+		if (ret != ENTER_BYPASS_CHANNEL) {
+			tloge("hidl service may be exploited ret 0x%x\n", ret);
+			return -EACCES;
+		}
+		/* native\kernel ca take this branch */
+	} else {
+		/* android hidl\mdc secmgr(libteec\kms) take this branch */
+		is_hidl_srvc = true;
+	}
+	ret = get_hidl_client_task(is_hidl_srvc, context, &cur_struct);
 	if (ret)
 		return -EFAULT;
 #else
@@ -302,3 +317,4 @@ int calc_client_auth_hash(struct tc_ns_dev_file *dev_file,
 #endif
 	return ret;
 }
+#endif

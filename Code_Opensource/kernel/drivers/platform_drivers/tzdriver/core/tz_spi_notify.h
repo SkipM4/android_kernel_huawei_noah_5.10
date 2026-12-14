@@ -1,9 +1,5 @@
 /*
- * tz_spi_notify.h
- *
- * exported funcs for spi interrupt actions
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -21,7 +17,7 @@
 #include "teek_ns_client.h"
 
 int tz_spi_init(struct device *class_dev, struct device_node *np);
-void tz_spi_exit(void);
-int tc_ns_tst_cmd(void *argp);
+void free_tz_spi(struct device *class_dev);
+int send_notify_cmd(unsigned int cmd_id);
 
 #endif

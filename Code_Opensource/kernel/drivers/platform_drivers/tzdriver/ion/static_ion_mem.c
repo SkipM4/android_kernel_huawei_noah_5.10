@@ -1,9 +1,6 @@
 /*
- * static_ion_mem.c
- *
- * memory init, register for mailbox pool.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: memory init, register for mailbox pool.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -25,7 +22,6 @@
 #include "mailbox_mempool.h"
 #include "tc_ns_log.h"
 #include "declare_static_ion.h"
-
 
 /* send the ion static memory to tee */
 int tc_ns_register_ion_mem(void)
@@ -51,14 +47,14 @@ int tc_ns_register_ion_mem(void)
 
 	mb_pack->operation.paramtypes = TEE_PARAM_TYPE_MEMREF_INPUT;
 	mb_pack->operation.params[0].memref.buffer =
-		virt_to_phys((void *)memtag);
+		mailbox_virt_to_phys((uintptr_t)(void *)memtag);
 	mb_pack->operation.buffer_h_addr[0] =
-		(uint64_t)virt_to_phys((void *)memtag) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)(void *)memtag) >> ADDR_TRANS_NUM;
 	mb_pack->operation.params[0].memref.size = sizeof(*memtag);
 
-	smc_cmd.operation_phys = virt_to_phys(&mb_pack->operation);
+	smc_cmd.operation_phys = mailbox_virt_to_phys((uintptr_t)&mb_pack->operation);
 	smc_cmd.operation_h_phys =
-		(uint64_t)virt_to_phys(&mb_pack->operation) >> ADDR_TRANS_NUM;
+		(uint64_t)mailbox_virt_to_phys((uintptr_t)&mb_pack->operation) >> ADDR_TRANS_NUM;
 
 	if (tc_ns_smc(&smc_cmd)) {
 		ret = -EPERM;

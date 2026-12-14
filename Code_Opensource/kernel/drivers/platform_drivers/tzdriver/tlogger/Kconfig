@@ -12,13 +12,6 @@ config TEE_LOG_ACHIVE_PATH
 	help
 	  Last tee msg log path
 
-config TEE_KTRACE
-	bool "TEEOS Kernel Event Log Driver"
-	default n
-	depends on TEELOG
-	help
-	  TEEOS event trace
-
 config TEE_LOG_EXCEPTION
 	bool "Log Exception Info to Imonitor"
 	default n

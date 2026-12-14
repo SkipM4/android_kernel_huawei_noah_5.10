@@ -1,9 +1,6 @@
 /*
- * log_rdr_cfg.c
- *
- * for rdr log cfg api define
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: for rdr log cfg api define
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -59,7 +56,7 @@ static int tee_rdr_register_core(void)
 	module_ops.ops_reset = NULL;
 	ret = rdr_register_module_ops(g_current_core_id,
 		&module_ops, &g_mem_info);
-	if (ret)
+	if (ret != 0)
 		tloge("register rdr mem failed\n");
 
 	return ret;
@@ -70,7 +67,7 @@ void unregister_log_exception(void)
 	int ret;
 
 	ret = rdr_unregister_exception((uint32_t)TEEOS_MODID);
-	if (ret)
+	if (ret != 0)
 		tloge("unregister rdr exception error\n");
 }
 
@@ -93,13 +90,13 @@ static int init_rdr_excep_info(struct rdr_exception_info_s *info)
 
 	ret = memcpy_s(info->e_from_module, sizeof(info->e_from_module),
 		tee_module_name, sizeof(tee_module_name));
-	if (ret) {
+	if (ret != 0) {
 		tloge("memcpy module name failed\n");
 		return ret;
 	}
 	ret = memcpy_s(info->e_desc, sizeof(info->e_desc),
 		tee_module_desc, sizeof(tee_module_desc));
-	if (ret) {
+	if (ret != 0) {
 		tloge("memcpy module desc failed\n");
 		return ret;
 	}
@@ -114,7 +111,7 @@ int register_log_exception(void)
 
 	(void)memset_s(&info, sizeof(info), 0, sizeof(info));
 	ret = init_rdr_excep_info(&info);
-	if (ret)
+	if (ret != 0)
 		return ret;
 
 	uint32_t uret = rdr_register_exception(&info); /* return value 0 is error */
@@ -137,12 +134,12 @@ int register_log_mem(uint64_t *addr, uint32_t *len)
 	}
 
 	ret = tee_rdr_register_core();
-	if (ret)
+	if (ret != 0)
 		return ret;
 
 	ret = register_mem_to_teeos(g_mem_info.log_addr,
 		g_mem_info.log_len, false);
-	if (ret)
+	if (ret != 0)
 		return ret;
 
 	*addr = g_mem_info.log_addr;

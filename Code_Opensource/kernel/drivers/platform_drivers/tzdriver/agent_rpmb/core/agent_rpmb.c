@@ -1,9 +1,6 @@
 /*
- * agent_rpmb.c
- *
- * function for rpmb
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
+ * Description: function for rpmb
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -302,6 +299,8 @@ static int rpmb_agent_crash_work(
 	struct tee_agent_kernel_ops *agent_instance,
 	struct tc_ns_client_context *context, unsigned int dev_file_id)
 {
+	(void)agent_instance;
+	(void)context;
 	tlogd("check free lock or not, dev_id=%d\n", dev_file_id);
 	if (lock_info.lock_need_free && (lock_info.dev_id == dev_file_id)) {
 		tloge("CA crash, need to free lock\n");

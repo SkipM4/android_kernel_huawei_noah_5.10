@@ -12,6 +12,7 @@
  */
 
 #include "ivp_ca.h"
+#include <securec.h>
 #include <teek_client_api.h>
 #include <teek_client_id.h>
 #include "ivp_log.h"

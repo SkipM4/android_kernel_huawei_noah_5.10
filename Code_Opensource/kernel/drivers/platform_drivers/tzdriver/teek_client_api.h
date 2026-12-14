@@ -1,9 +1,5 @@
 /*
- * teek_client_api.h
- *
- * function declaration for libteec interface for kernel CA.
- *
- * Copyright (c) 2012-2020 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2012-2022. All rights reserved.
  *
  * This software is licensed under the terms of the GNU General Public
  * License version 2, as published by the Free Software Foundation, and
@@ -28,6 +24,8 @@
 		(((param_types) >> ((index) << 2)) & 0x0F)
 
 #define TEEC_VALUE_UNDEF 0xFFFFFFFF
+
+int TC_NS_RegisterServiceCallbackFunc(const char *uuid, void *func, const void *private_data);
 
 #ifdef CONFIG_KERNEL_CLIENT
 

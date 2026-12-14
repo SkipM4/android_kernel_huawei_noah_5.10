@@ -29,9 +29,9 @@ config ASAN_DEBUG
 
 source  "drivers/platform_drivers/tzdriver/auth/Kconfig"
 source  "drivers/platform_drivers/tzdriver/core/Kconfig"
-source  "drivers/platform_drivers/tzdriver/ion/Kconfig"
 source  "drivers/platform_drivers/tzdriver/tlogger/Kconfig"
-source  "drivers/platform_drivers/tzdriver/tui/Kconfig"
 source  "drivers/platform_drivers/tzdriver/agent_rpmb/Kconfig"
+source  "drivers/platform_drivers/tzdriver/ion/Kconfig"
+source  "drivers/platform_drivers/tzdriver/tui/Kconfig"
+source  "drivers/platform_drivers/tzdriver/tzdriver_internal/Kconfig"
 endmenu
-
