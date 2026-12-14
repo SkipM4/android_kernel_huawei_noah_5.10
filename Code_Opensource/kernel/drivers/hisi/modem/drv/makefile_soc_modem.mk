@@ -379,7 +379,7 @@ drv-$(CONFIG_HW_IP_BASE_ADDR)   += hwadp/hwadp_balong.o hwadp/hwadp_core.o hwadp
 ifeq ($(strip $(CFG_CONFIG_MALLOC_UNIFIED)),YES)
 drv-y               += hwadp/malloc_interface.o
 endif
-subdir-ccflags-y += -I$(srctree)/drivers/hisi/tzdriver
+subdir-ccflags-y += -I$(srctree)/drivers/platform_drivers/tzdriver
 drv-$(CONFIG_ICC_BALONG)        += icc/icc_core.o icc/icc_linux.o icc/icc_debug.o
 drv-$(CONFIG_CA_ICC)            += icc/ca_icc.o
 drv-$(CONFIG_ENABLE_TEST_CODE)  += icc/icc_test.o

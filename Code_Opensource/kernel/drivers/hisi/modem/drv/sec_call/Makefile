@@ -5,9 +5,7 @@ obj-$(CONFIG_SEC_CALL) += sec_call.o
 ifeq ($(strip $(CFG_CONFIG_TRUSTZONE_HM)),YES)
 ccflags-y += -I$(srctree)/drivers/hisi/tzdriver_hm
 else
-ccflags-y += -I$(srctree)/drivers/hisi/tzdriver \
-                -I$(srctree)/drivers/tzdriver
-
+ccflags-y += -I$(srctree)/drivers/platform_drivers/tzdriver
 endif
 
 subdir-ccflags-y := -Werror

@@ -7,8 +7,7 @@ ifeq ($(strip $(CFG_CONFIG_TRUSTZONE_HM)),YES)
 subdir-ccflags-y += 	-I$(srctree)/drivers/tzdriver_hm \
 			-I$(srctree)/drivers/hisi/tzdriver_hm
 else
-subdir-ccflags-y +=	-I$(srctree)/drivers/tzdriver \
-			-I$(srctree)/drivers/hisi/tzdriver
+subdir-ccflags-y += -I$(srctree)/drivers/platform_drivers/tzdriver
 endif
 
 ifeq ($(strip $(CFG_CONFIG_MLOADER)),YES)
