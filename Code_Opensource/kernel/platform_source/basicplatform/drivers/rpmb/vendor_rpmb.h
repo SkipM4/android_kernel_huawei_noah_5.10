@@ -50,39 +50,6 @@
 #define RPMB_SVC_VERSION_MAJOR 0x0
 #define RPMB_SVC_VERSION_MINOR 0x1
 
-/* SMC function IDs for RPMB Service queries */
-
-/* General and test func */
-#define RPMB_SVC_CALL_COUNT 0xc6000000
-#define RPMB_SVC_UID 0xc6000001
-#define RPMB_SVC_VERSION 0xc6000002
-
-#define RPMB_SVC_TEST 0xc6000003
-
-#define RPMB_COMMON_HANDLER_MASK 0xFF00
-#define RPMB_COMMON_HANDLER_VALUE 0xFF00
-#define is_common_handler(_smc_fid)                                            \
-	(((RPMB_COMMON_HANDLER_MASK) & (_smc_fid)) ==                          \
-	 (RPMB_COMMON_HANDLER_VALUE))
-
-#define RPMB_SVC_REQUEST_ADDR		0xc600FF04
-#define RPMB_SVC_SET_KEY		0xc600FF05
-#define RPMB_SVC_REQUEST_DONE		0xc600FF06
-#define RPMB_SVC_MULTI_KEY_STATUS	0xc600FF07
-#define RPMB_SVC_GET_DEV_VER		0xc600FF08
-
-#define RPMB_SVC_SECURE_OS_INFO 0x8600FF10
-
-/* debug command */
-#define RPMB_SVC_READ 0xc600FFF1
-#define RPMB_SVC_WRITE 0xc600FFF2
-#define RPMB_SVC_COUNTER 0xc600FFF3
-#define RPMB_SVC_FORMAT 0xc600FFF4
-#define RPMB_SVC_WRITE_CAPABILITY	 0xc600FFF6
-#define RPMB_SVC_READ_CAPABILITY 0xc600FFF7
-#define RPMB_SVC_PARTITION 0xc600FFF8
-#define RPMB_SVC_MULTI_KEY 0xc600FFF9
-#define RPMB_SVC_CONFIG_VIEW 0xc600FFFA
 /* Request codes */
 #define RPMB_REQ_KEY 1
 #define RPMB_REQ_WCOUNTER 2

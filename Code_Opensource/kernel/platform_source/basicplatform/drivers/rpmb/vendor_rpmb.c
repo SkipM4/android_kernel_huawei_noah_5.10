@@ -7,6 +7,7 @@
 #define pr_fmt(fmt) "rpmb:" fmt
 
 #include "vendor_rpmb.h"
+#include <platform_include/see/bl31_smc.h>
 #include <linux/version.h>
 #include <linux/cpumask.h>
 #include <linux/debugfs.h>

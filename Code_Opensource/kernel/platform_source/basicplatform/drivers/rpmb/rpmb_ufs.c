@@ -19,6 +19,7 @@
 #endif
 
 #include "vendor_rpmb.h"
+#include <platform_include/see/bl31_smc.h>
 
 #ifdef CONFIG_RPMB_SET_MULTI_KEY
 #define MAX_KEY_STATUS_NUM MAX_RPMB_REGION_NUM

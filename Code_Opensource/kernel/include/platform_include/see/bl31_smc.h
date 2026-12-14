@@ -284,25 +284,25 @@ enum MNTN_QIC_FID_SUBTYPE {
 #define RPMB_SVC_UID                         make_fid(FID_RPMB_GROUP, 0x01)
 #define RPMB_SVC_VERSION                     make_fid(FID_RPMB_GROUP, 0x02)
 #define RPMB_SVC_TEST                        make_fid(FID_RPMB_GROUP, 0x03)
-#define RPMB_SVC_REQUEST_ADDR                make_fid(FID_RPMB_GROUP, 0x04)
-#define RPMB_SVC_SET_KEY                     make_fid(FID_RPMB_GROUP, 0x05)
-#define RPMB_SVC_REQUEST_DONE                make_fid(FID_RPMB_GROUP, 0x06)
-#define RPMB_SVC_MULTI_KEY_STATUS            make_fid(FID_RPMB_GROUP, 0x07)
-#define RPMB_SVC_GET_DEV_VER                 make_fid(FID_RPMB_GROUP, 0x08)
+#define RPMB_SVC_REQUEST_ADDR                make_fid(FID_RPMB_GROUP, 0x10)
+#define RPMB_SVC_SET_KEY                     make_fid(FID_RPMB_GROUP, 0x11)
+#define RPMB_SVC_REQUEST_DONE                make_fid(FID_RPMB_GROUP, 0x12)
+#define RPMB_SVC_MULTI_KEY_STATUS            make_fid(FID_RPMB_GROUP, 0x13)
+#define RPMB_SVC_GET_DEV_VER                 make_fid(FID_RPMB_GROUP, 0x14)
 /* for secure os */
-#define RPMB_SVC_SECURE_OS_INFO              make_fid(FID_RPMB_GROUP, 0x09)
+#define RPMB_SVC_SECURE_OS_INFO              make_fid(FID_RPMB_GROUP, 0x15)
 /* for ufs secure */
-#define UFS_SVC_REG_SET                      make_fid(FID_RPMB_GROUP, 0x0a)
-/* debug only */
-#define RPMB_SVC_READ                        make_fid(FID_RPMB_GROUP, 0x0b)
-#define RPMB_SVC_WRITE                       make_fid(FID_RPMB_GROUP, 0x0c)
-#define RPMB_SVC_COUNTER                     make_fid(FID_RPMB_GROUP, 0x0d)
-#define RPMB_SVC_FORMAT                      make_fid(FID_RPMB_GROUP, 0x0e)
-#define RPMB_SVC_WRITE_CAPABILITY            make_fid(FID_RPMB_GROUP, 0x0f)
-#define RPMB_SVC_READ_CAPABILITY             make_fid(FID_RPMB_GROUP, 0x11)
-#define RPMB_SVC_PARTITION                   make_fid(FID_RPMB_GROUP, 0x12)
-#define RPMB_SVC_MULTI_KEY                   make_fid(FID_RPMB_GROUP, 0x13)
-#define RPMB_SVC_CONFIG_VIEW                 make_fid(FID_RPMB_GROUP, 0x14)
+#define UFS_SVC_REG_SET                      make_fid(FID_RPMB_GROUP, 0x16)
+/* debug only, id should be 0xAX */
+#define RPMB_SVC_READ                        make_fid(FID_RPMB_GROUP, 0xA0)
+#define RPMB_SVC_WRITE                       make_fid(FID_RPMB_GROUP, 0xA1)
+#define RPMB_SVC_COUNTER                     make_fid(FID_RPMB_GROUP, 0xA2)
+#define RPMB_SVC_FORMAT                      make_fid(FID_RPMB_GROUP, 0xA3)
+#define RPMB_SVC_WRITE_CAPABILITY            make_fid(FID_RPMB_GROUP, 0xA4)
+#define RPMB_SVC_READ_CAPABILITY             make_fid(FID_RPMB_GROUP, 0xA5)
+#define RPMB_SVC_PARTITION                   make_fid(FID_RPMB_GROUP, 0xA6)
+#define RPMB_SVC_MULTI_KEY                   make_fid(FID_RPMB_GROUP, 0xA7)
+#define RPMB_SVC_CONFIG_VIEW                 make_fid(FID_RPMB_GROUP, 0xA8)
 
 
 /*

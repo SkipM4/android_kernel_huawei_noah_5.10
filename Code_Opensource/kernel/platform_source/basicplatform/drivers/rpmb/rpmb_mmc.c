@@ -18,6 +18,7 @@
 #include <linux/platform_drivers/rpmb.h>
 
 #include "vendor_rpmb.h"
+#include <platform_include/see/bl31_smc.h>
 
 
 static inline void mmc_rpmb_combine_cmd(struct mmc_blk_ioc_data *data,

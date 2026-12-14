@@ -8,6 +8,7 @@
 #include <linux/debugfs.h>
 #include <linux/platform_drivers/rpmb.h>
 #include "vendor_rpmb.h"
+#include <platform_include/see/bl31_smc.h>
 
 /*
  * debugfs defination start here, debug smc is closed in secure world in user
