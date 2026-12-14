@@ -22,6 +22,7 @@
 #include <linux/init.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/srcu.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/time.h>
@@ -150,8 +151,11 @@ struct pcm_thread_info {
 	struct task_struct *pcm_run_thread;
 	struct pcm_hifi_share_data *hifi_share_data; /* communication share mem with hifi */
 	atomic_t using_thread_cnt; /* record the number of substreams using thread */
-	struct audio_pcm_runtime_data *runtime_data[PCM_DEVICE_MAX][PCM_STREAM_MAX];
 };
+
+/* The HiFi mailbox identifies an open stream by device and direction. */
+static struct audio_pcm_runtime_data __rcu *pcm_streams[PCM_DEVICE_MAX][PCM_STREAM_MAX];
+DEFINE_STATIC_SRCU(pcm_srcu);
 
 struct audio_pcm_data {
 	struct pcm_thread_info thread_info; /* currently only lowlatency use */
@@ -162,50 +166,6 @@ struct audio_pcm_data {
 void codec_register_cust_interface(struct cust_priv *cust)
 {
 	priv_cust = cust;
-}
-
-static bool is_valid_substream(struct snd_pcm_substream *substream)
-{
-	int pcm_device = 0;
-	int pcm_mode = 0;
-
-	if (substream == NULL) {
-		AUDIO_LOGE("substream is NULL");
-		return false;
-	}
-
-	if (substream->runtime == NULL) {
-		if (dsp_misc_get_platform_type() == DSP_PLATFORM_ASIC)
-			AUDIO_LOGE("substream runtime is NULL");
-
-		return false;
-	}
-
-	if (priv_cust == NULL) {
-		AUDIO_LOGE("cust is null");
-		return false;
-	}
-
-	pcm_device = substream->pcm->device;
-	pcm_mode = substream->stream;
-
-	if (priv_cust->is_valid_pcm_device == NULL) {
-		AUDIO_LOGE("is valid pcm device is null");
-		return false;
-	}
-
-	if (!priv_cust->is_valid_pcm_device(pcm_device)) {
-		AUDIO_LOGE("pcm device: %d is not support", pcm_device);
-		return false;
-	}
-
-	if ((pcm_mode != SNDRV_PCM_STREAM_PLAYBACK) &&
-		(pcm_mode != SNDRV_PCM_STREAM_CAPTURE)) {
-		AUDIO_LOGE("pcm mode: %d is invalid", pcm_mode);
-		return false;
-	}
-
-	return true;
 }
 
 static bool is_pcm_device_using_thread(uint16_t pcm_device)
@@ -540,18 +500,20 @@ static void thread_update_frame(struct pcm_thread_info *thread_info,
 	uint32_t stream = 0;
 	uint32_t device = 0;
 	struct audio_pcm_runtime_data *prtd = NULL;
+	int idx;
 
 	if (priv_cust == NULL) {
 		AUDIO_LOGE("cust is null");
 		return;
 	}
 
+	idx = srcu_read_lock(&pcm_srcu);
 	for (device = 0; device < priv_cust->dev_num; device++) {
 		if (!is_pcm_device_using_thread(device))
 			continue;
 
 		for (stream = 0; stream < PCM_STREAM_MAX; stream++) {
-			prtd = thread_info->runtime_data[device][stream];
+			prtd = srcu_dereference(pcm_streams[device][stream], &pcm_srcu);
 			if (prtd == NULL)
 				continue;
 
@@ -564,6 +526,7 @@ static void thread_update_frame(struct pcm_thread_info *thread_info,
 			}
 		}
 	}
+	srcu_read_unlock(&pcm_srcu, idx);
 }
 
 static int pcm_check_frame_thread(void *data)
@@ -986,37 +949,31 @@ static void pcm_notify_recv_proc(const void *usr_para,
 	struct snd_pcm_substream *substream = NULL;
 	struct audio_pcm_runtime_data *prtd = NULL;
 	struct hifi_chn_pcm_period_elapsed mail_buf = {0};
-	unsigned int mail_size = mail_len;
+	unsigned int mail_size = sizeof(mail_buf);
 	unsigned int ret_mail;
 	unsigned int start_time;
-
-	UNUSED_PARAMETER(usr_para);
+	int idx;
 
 	/* get the data from mailbox */
 	ret_mail = DRV_MAILBOX_READMAILDATA(mail_handle, (unsigned char *)&mail_buf, &mail_size);
-	if ((ret_mail != 0) ||
-		(mail_size == 0) ||
-		(mail_size > sizeof(struct hifi_chn_pcm_period_elapsed))) {
+	if (ret_mail || mail_size < sizeof(struct hifi_chn_pcm_close) ||
+	    (mail_buf.msg_type == HI_CHN_MSG_PCM_PERIOD_ELAPSED &&
+	     mail_size != sizeof(mail_buf))) {
 		AUDIO_LOGE("mailbox read error, read result: %u, read mail size: %u",
 			ret_mail, mail_size);
 		return;
 	}
 
-	substream = INT_TO_ADDR(mail_buf.substream_l32, mail_buf.substream_h32);
-	if (!is_valid_substream(substream))
+	if (mail_buf.pcm_device >= PCM_DEVICE_MAX || mail_buf.pcm_mode >= PCM_STREAM_MAX)
 		return;
 
-	prtd = (struct audio_pcm_runtime_data *)substream->runtime->private_data;
-	if (!prtd) {
-		AUDIO_LOGE("prtd is NULL");
-		return;
-	}
+	idx = srcu_read_lock(&pcm_srcu);
+	prtd = srcu_dereference(pcm_streams[mail_buf.pcm_device][mail_buf.pcm_mode],
+				&pcm_srcu);
+	if (!prtd || prtd->status == STATUS_STOP)
+		goto out;
 
-	if (prtd->status == STATUS_STOP) {
-		AUDIO_LOGI("process has stopped");
-		return;
-	}
-
+	substream = prtd->substream;
 	switch (mail_buf.msg_type) {
 	case HI_CHN_MSG_PCM_PERIOD_ELAPSED:
 		print_pcm_timeout(mail_buf.msg_timestamp,
@@ -1036,6 +993,8 @@ static void pcm_notify_recv_proc(const void *usr_para,
 		AUDIO_LOGE("msg_type 0x%x", mail_buf.msg_type);
 		break;
 	}
+out:
+	srcu_read_unlock(&pcm_srcu, idx);
 }
 
 static int pcm_notify_isr_register(mb_msg_cb receive_func)
@@ -1202,8 +1161,6 @@ static int pcm_notify_trigger(int cmd, struct snd_pcm_substream *substream)
 	msg_body.pcm_mode       = (unsigned short)pcm_mode;
 	msg_body.pcm_device     = (unsigned short)pcm_device;
 	msg_body.tg_cmd         = (unsigned short)cmd;
-	msg_body.substream_l32  = GET_LOW32((uintptr_t)substream);
-	msg_body.substream_h32  = GET_HIG32((uintptr_t)substream);
 
 	if ((cmd == SNDRV_PCM_TRIGGER_START) ||
 		(cmd == SNDRV_PCM_TRIGGER_RESUME) ||
@@ -1599,8 +1556,6 @@ static int audio_pcm_open(struct snd_pcm_substream *substream)
 	prtd->substream = substream;
 	spin_lock_init(&prtd->lock);
 
-	thread_info->runtime_data[pcm_device][pcm_mode] = prtd;
-
 	/* init substream private data */
 	spin_lock(&prtd->lock);
 	prtd->period_cur  = 0;
@@ -1619,10 +1574,12 @@ static int audio_pcm_open(struct snd_pcm_substream *substream)
 	ret = pcm_notify_open(substream);
 	if (ret != 0) {
 		AUDIO_LOGE("notify open fail, ret %d", ret);
+		substream->runtime->private_data = NULL;
 		kfree(prtd);
 		return ret;
 	}
 
+	rcu_assign_pointer(pcm_streams[pcm_device][pcm_mode], prtd);
 	priv_cust->active++;
 	if (prtd->using_thread_flag)
 		atomic_inc(&thread_info->using_thread_cnt);
@@ -1672,6 +1629,10 @@ static int audio_pcm_close(struct snd_pcm_substream *substream)
 	if (prtd->using_thread_flag)
 		atomic_dec(&thread_info->using_thread_cnt);
 
+	/* Drain mailbox and low-latency readers before releasing the DMA buffers. */
+	rcu_assign_pointer(pcm_streams[device][substream->stream], NULL);
+	synchronize_srcu(&pcm_srcu);
+
 	AUDIO_LOGI("device %d, mode %d close", device, substream->stream);
 	ret = pcm_notify_close(substream);
 	if (ret != 0)
@@ -1691,9 +1652,6 @@ static int audio_pcm_close(struct snd_pcm_substream *substream)
 		AUDIO_LOGW("should not close device");
 	else
 		priv_cust->active--;
-
-	if (substream->stream < PCM_STREAM_MAX)
-		thread_info->runtime_data[device][substream->stream] = NULL;
 
 	return ret;
 }
@@ -2026,6 +1984,9 @@ static int audio_pcm_platform_probe(struct platform_device *pdev)
 	}
 
 	dev = &pdev->dev;
+
+	if (priv_cust->dev_num > PCM_DEVICE_MAX)
+		return -EINVAL;
 
 	if (priv_cust->end_addr > PCM_OM_BUFF_LOCATION) {
 		AUDIO_LOGE("data memory across the border");

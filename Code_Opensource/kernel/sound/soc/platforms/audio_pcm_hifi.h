@@ -31,10 +31,6 @@
 	unsigned short  reserved;
 
 
-#define INT_TO_ADDR(low, high) ((void *) (uintptr_t)((unsigned long long)(low) | ((unsigned long long)(high) << 32)))
-#define GET_LOW32(x) (unsigned int)(((unsigned long long)(unsigned long)(x)) & 0xffffffffULL)
-#define GET_HIG32(x) (unsigned int)((((unsigned long long)(unsigned long)(x)) >> 32) & 0xffffffffULL)
-
 /* custom hwdep iface for pcm, add to asound.h later */
 #define SND_HWDEP_IFACE_PCM (0x30)
 
@@ -173,8 +169,6 @@ struct hifi_chn_pcm_trigger {
 	HI_CHN_COMMON
 	unsigned short tg_cmd;        /* trigger type, for example SNDRV_PCM_TRIGGER_START */
 	unsigned short reserved1;     /* reserved for aligned */
-	unsigned int   substream_l32; /* address of the substream object of the channel */
-	unsigned int   substream_h32; /* address of the substream object of the channel */
 	unsigned int   data_addr;     /* data pointer for DMA data transfer, physical address */
 	unsigned int   data_len;      /* byte */
 };
@@ -192,8 +186,6 @@ struct hifi_channel_set_buffer {
 
 struct hifi_chn_pcm_period_elapsed {
 	HI_CHN_COMMON
-	unsigned int substream_l32; /* address of the substream object of the channel */
-	unsigned int substream_h32; /* address of the substream object of the channel */
 	unsigned int msg_timestamp;
 	unsigned short frame_num;
 	unsigned short discard;
