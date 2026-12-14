@@ -666,26 +666,10 @@ int bbox_get_every_core_area_info(u32 *value, u32 *data, struct device_node **np
 		return -1;
 	}
 
-	ret = of_property_read_u32(np, "rdr_area_num", value);
-	if (unlikely(ret)) {
-		BB_PRINT_ERR("[%s], cannot find rdr_area_num in dts!\n",
-			     __func__);
-		return -1;
-	}
-
-	BB_PRINT_DBG("[%s], get rdr_area_num [0x%x] in dts!\n", __func__,
-		     *value);
-
-	if (unlikely(*value != datalen)) {
-		BB_PRINT_ERR("[%s], invaild core num in dts!\n", __func__);
-		return -1;
-	}
-
-	ret = of_property_read_u32_array(np, "rdr_area_sizes",
-		&data[0], (unsigned long)(*value));
-	if (unlikely(ret)) {
-		BB_PRINT_ERR("[%s], cannot find rdr_area_sizes in dts!\n",
-			     __func__);
+	ret = rdr_read_area_sizes(np, value, data, datalen);
+	if (ret || *value != datalen) {
+		BB_PRINT_ERR("[%s], invalid RDR area layout\n", __func__);
+		of_node_put(np);
 		return -1;
 	}
 

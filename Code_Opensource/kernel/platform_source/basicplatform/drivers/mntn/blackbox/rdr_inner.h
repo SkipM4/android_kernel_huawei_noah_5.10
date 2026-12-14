@@ -322,6 +322,7 @@ int rdr_create_dir(const char *path);
 void bbox_cleartext_proc(const char *path, const char *base_addr);
 void rdr_exceptionboot_save_cleartext(void);
 int rdr_cleartext_body(void *arg);
+int rdr_read_area_sizes(struct device_node *np, u32 *count, u32 *sizes, u32 capacity);
 int bbox_get_every_core_area_info(u32 *value, u32 *data, struct device_node **npp, u32 datalen);
 void rdr_cleartext_print_ops(void);
 void rdr_ap_dump_root_head(u32 modid, u32 etype, u64 coreid);

@@ -899,6 +899,27 @@ static int rdr_get_property_data_u32(struct device_node *np)
 	return 0;
 }
 
+int rdr_read_area_sizes(struct device_node *np, u32 *count, u32 *sizes, u32 capacity)
+{
+	u32 i, size, num;
+	int ret;
+
+	ret = of_property_read_u32(np, "rdr_area_num", &num);
+	if (ret || !num)
+		return -EINVAL;
+
+	/* Areas are packed from the end of the buffer. Only empty tails are safe to omit. */
+	for (i = capacity; i < num; i++) {
+		ret = of_property_read_u32_index(np, "rdr_area_sizes", i, &size);
+		if (ret || size) {
+			BB_PRINT_ERR("unsupported RDR area %u\n", i);
+			return -EINVAL;
+		}
+	}
+	*count = min(num, capacity);
+	return of_property_read_u32_array(np, "rdr_area_sizes", sizes, *count);
+}
+
 int rdr_common_early_init(void)
 {
 	int i, ret, len;
@@ -961,20 +982,10 @@ int rdr_common_early_init(void)
 	if (ret < 0)
 		return ret;
 
-	ret = of_property_read_u32(np, "rdr_area_num", &rdr_area_data.value);
+	ret = rdr_read_area_sizes(np, &rdr_area_data.value, rdr_area_data.data,
+				  ARRAY_SIZE(rdr_area_data.data));
 	if (ret) {
-		BB_PRINT_ERR("[%s], cannot find rdr_area_num in dts!\n", __func__);
-		return ret;
-	}
-	BB_PRINT_DBG("[%s], get rdr_area_num [0x%x] in dts!\n", __func__, rdr_area_data.value);
-
-	if (rdr_area_data.value > RDR_CORE_MAX) {
-		BB_PRINT_ERR("[%s], invaild core num in dts!\n", __func__);
-		return -1;
-	}
-	ret = of_property_read_u32_array(np, "rdr_area_sizes", &rdr_area_data.data[0], rdr_area_data.value);
-	if (ret) {
-		BB_PRINT_ERR("[%s], cannot find rdr_area_sizes in dts!\n", __func__);
+		BB_PRINT_ERR("[%s], invalid RDR area layout\n", __func__);
 		return ret;
 	}
 	rdr_set_area_info(0, rdr_area_data.value);
