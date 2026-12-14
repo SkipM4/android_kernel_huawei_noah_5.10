@@ -509,6 +509,11 @@ int rfile_resetting(void)
 s32 bsp_rfile_reset_cb(drv_reset_cb_moment_e eparam, s32 userdata)
 {
     int ret = 0;
+    /* A failed modem load can trigger reset before the RFILE worker exists. */
+    if (bsp_fs_ok() != BSP_FS_OK) {
+        bsp_err("RFILE not ready for modem reset\n");
+        return -ENODEV;
+    }
     bsp_info("<%s> rfile reset in, param = %d.\n", __FUNCTION__, (int)eparam);
     if (eparam == MDRV_RESET_CB_BEFORE) {
         ret = rfile_reset_before();
