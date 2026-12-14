@@ -31,6 +31,7 @@
 #include <uapi/linux/sched/types.h>
 #include <linux/sched/rt.h>
 #include <linux/kthread.h>
+#include <linux/virtio_ids.h>
 #include <uapi/linux/virtio_ring.h>
 #include <global_ddr_map.h>
 #include <asm/cacheflush.h>
@@ -59,6 +60,7 @@
 #define RPMSG_RX_FIFO_DEEP      257
 #define MBOX_REG_COUNT          8
 #define HISP_VDEV_NAME_SIZE     64
+#define VIRTIO_ID_HISP_RPMSG    31
 #define RPROC_NAME_SIZE         32
 #define ISP_RPMSG_VQ_SIZE       (0x40000)
 
@@ -826,12 +828,19 @@ static int hisp_rproc_start(struct rproc *rproc)
 {
 	struct hisp_rproc *hproc = rproc->priv;
 	struct rproc_cache_entry *tmp = NULL;
+	struct rproc_vdev *rvdev;
 	int ret;
 
 	ret = hisp_device_start();
 	if (ret != 0) {
 		pr_err("%s: hisp_device_start fail.%d\n", __func__, ret);
 		return ret;
+	}
+
+	/* Match the ISP's private RPMsg ID on the host only. */
+	list_for_each_entry(rvdev, &rproc->rvdevs, node) {
+		if (rvdev->id == VIRTIO_ID_HISP_RPMSG)
+			rvdev->id = VIRTIO_ID_RPMSG;
 	}
 
 	list_for_each_entry(tmp, &hproc->caches, node) {
