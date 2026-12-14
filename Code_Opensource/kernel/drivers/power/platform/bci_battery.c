@@ -272,13 +272,14 @@ static int bci_capacity(void)
 
 static int bci_temp(void)
 {
-	int temp = 0;
 #ifdef CONFIG_HUAWEI_BATTERY_TEMP
-	bat_temp_get_temperature(BAT_TEMP_MIXED, &temp);
-#else
-	temp = coul_drv_battery_temperature();
+	int temp;
+
+	/* The mixed sensor registers after BCI takes its first sample. */
+	if (!bat_temp_get_temperature(BAT_TEMP_MIXED, &temp))
+		return temp;
 #endif
-	return temp;
+	return coul_drv_battery_temperature();
 }
 
 static int calc_capacity_from_voltage(void)
