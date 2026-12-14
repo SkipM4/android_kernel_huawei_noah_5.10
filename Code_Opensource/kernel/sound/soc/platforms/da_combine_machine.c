@@ -344,6 +344,7 @@ static struct snd_soc_dai_link g_codecless_dai_link[] = {
 	{
 		 .name           = "CODECLESS_OUTPUT",
 		 .stream_name    = "Playback",
+		.ignore = !IS_ENABLED(CONFIG_SND_SOC_ASP_CODEC_CODECLESS),
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
 		SND_SOC_DAILINK_REG(CODECLESS_OUTPUT),
 #else
