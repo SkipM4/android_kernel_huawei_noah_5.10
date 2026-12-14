@@ -380,6 +380,59 @@ get_align_addr_fail:
 	return 0;
 }
 
+static int hisp_record_mapping(u32 addr, u32 size, u32 prot)
+{
+	struct hisp_shared_para *shared;
+	struct hisp_mem_para *record;
+	int i, ret = -ENOSPC;
+
+	hisp_lock_sharedbuf();
+	shared = hisp_share_get_para();
+	if (!shared) {
+		ret = -ENODEV;
+		goto out;
+	}
+
+	for (i = 0; i < ISP_MEM_POOL_NUM; i++) {
+		record = &shared->hisp_mem_record[i];
+		if (record->state)
+			continue;
+
+		record->type = 0;
+		record->da = addr;
+		record->size = size;
+		record->prot = prot;
+		/* Publish the complete entry before the ISP can use it. */
+		dma_wmb();
+		record->state = 1;
+		ret = 0;
+		break;
+	}
+out:
+	hisp_unlock_sharedbuf();
+	return ret;
+}
+
+static void hisp_forget_mapping(u32 addr, u32 size)
+{
+	struct hisp_shared_para *shared;
+	struct hisp_mem_para *record;
+	int i;
+
+	hisp_lock_sharedbuf();
+	shared = hisp_share_get_para();
+	if (shared) {
+		for (i = 0; i < ISP_MEM_POOL_NUM; i++) {
+			record = &shared->hisp_mem_record[i];
+			if (record->state && record->da == addr && record->size == size) {
+				record->state = 0;
+				break;
+			}
+		}
+	}
+	hisp_unlock_sharedbuf();
+}
+
 unsigned int hisp_alloc_cpu_map_addr(struct scatterlist *sgl,
 				unsigned int prot,
 				unsigned int size,
@@ -413,16 +466,23 @@ unsigned int hisp_alloc_cpu_map_addr(struct scatterlist *sgl,
 		return 0;
 	}
 	iova = hisp_dynamic_memory_map(sgl, da, (size_t)size, prot);
-	if (iova == 0) {
-		pr_err("[ISP Mem] Fail:hisp_dynamic_memory_map,da.0x%x, size.0x%x\n",
-				da, size);
-		ret = hisp_free_addr_to_iova_mempool(da, size);
-		if (ret < 0)
-			pr_err("[ISP] Fail: free addr.0x%x, size.0x%x\n",
-				da, size);
+	if (!iova)
+		goto free_iova;
+
+	/* The ISP checks the original pool permissions, including the cache bit. */
+	ret = hisp_record_mapping(iova, size, prot);
+	if (ret) {
+		pr_err("%s: cannot publish ISP mapping: %d\n", __func__, ret);
+		hisp_dynamic_memory_unmap(iova, size);
+		goto free_iova;
 	}
 	pr_info("[ISP Mem] alloc cpu map mem addr.0x%x\n", iova);
 	return iova;
+
+free_iova:
+	if (hisp_free_addr_to_iova_mempool(da, size) < 0)
+		pr_err("[ISP] Fail: free addr.0x%x, size.0x%x\n", da, size);
+	return 0;
 }
 EXPORT_SYMBOL(hisp_alloc_cpu_map_addr);/*lint !e580 !e546 */
 
@@ -452,6 +512,7 @@ int hisp_free_cpu_map_addr(unsigned int iova,
 		return ret;
 	}
 
+	hisp_forget_mapping(iova, size);
 	ret = hisp_dynamic_memory_unmap(iova, size);
 	if (ret < 0)
 		pr_err("[%s]Fail: hisp_dynamic_memory_unmap, iova.0x%x, size.0x%x\n",

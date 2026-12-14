@@ -102,6 +102,15 @@ struct fw_boot_status {
 	unsigned int reserved:28;
 };
 
+/* Firmware ABI for checking non-secure ISP mappings. */
+struct hisp_mem_para {
+	u32 type;
+	u32 da;
+	u32 size;
+	u32 prot;
+	u32 state;
+};
+
 struct hisp_shared_para {
 	struct isp_plat_cfg plat_cfg;
 	int rdr_enable;
@@ -129,6 +138,7 @@ struct hisp_shared_para {
 	unsigned int clk_value[ISP_CLK_MAX];
 	unsigned char isp_efuse;
 	unsigned int chip_flag;
+	struct hisp_mem_para hisp_mem_record[20];
 };
 
 struct isp_a7mapping_s {
