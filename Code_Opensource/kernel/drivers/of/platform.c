@@ -266,6 +266,12 @@ static struct amba_device *of_amba_device_create(struct device_node *node,
 	}
 
 	(void)of_property_read_u32(dev->dev.of_node, "secure-mode", (u32 *)&dev->secure_mode);
+	/* Baltimore firmware does not expose the secure PL061 ID registers. */
+	if (!dev->periphid && dev->secure_mode &&
+	    of_device_is_compatible(node, "arm,pl061") &&
+	    of_machine_is_compatible("hisilicon,baltimore"))
+		dev->periphid = 0x00041061;
+
 	ret = amba_device_add(dev, &iomem_resource);
 	if (ret) {
 		pr_err("amba_device_add() failed (%d) for %pOF\n",
