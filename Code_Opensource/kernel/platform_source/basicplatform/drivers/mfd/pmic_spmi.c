@@ -20,6 +20,7 @@
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/interrupt.h>
+#include <linux/kernel_stat.h>
 #include <linux/io.h>
 #include <platform_include/basicplatform/linux/spmi_platform.h>
 #include <platform_include/basicplatform/linux/pr_log.h>
@@ -732,6 +733,8 @@ static void sim_hpd_proc(struct vendor_pmic *pmic)
 static irqreturn_t pmic_irq_handler(int irq, void *data)
 {
 	struct vendor_pmic *pmic = (struct vendor_pmic *)data;
+	unsigned int count = kstat_irqs_cpu(irq, smp_processor_id());
+	unsigned long active = 0;
 	unsigned int pending;
 	unsigned long pending_s;
 	int i, offset;
@@ -741,8 +744,10 @@ static irqreturn_t pmic_irq_handler(int irq, void *data)
 	for (i = 0; i < pmic->irqarray; i++) {
 		pending = _spmi_pmic_read(pmic, pmic->irq_addr_arry[i]);
 		pending &= PMIC_MASK_FIELD;
-		if (pending != 0)
+		if (pending != 0) {
+			active |= BIT(i);
 			pr_info("pending[%d]=0x%x\n\r", i, pending);
+		}
 
 		_spmi_pmic_write(pmic, pmic->irq_addr_arry[i], pending);
 		/* solve powerkey order */
@@ -754,6 +759,11 @@ static irqreturn_t pmic_irq_handler(int irq, void *data)
 				pmic->irqs[offset + i * PMIC_BITS]);
 		}
 	}
+	/* Keep an IRQ storm from filling the ramoops console. */
+	if (is_power_of_2(count))
+		dev_warn(pmic->dev, "%s irq=%d count=%u gpio=%d level=%d active_groups=%#lx\n",
+			pmic->irq_name, irq, count, pmic->gpio,
+			gpio_get_value(pmic->gpio), active);
 	return IRQ_HANDLED;
 }
 
