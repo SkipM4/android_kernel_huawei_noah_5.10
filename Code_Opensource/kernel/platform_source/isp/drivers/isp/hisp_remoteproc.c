@@ -80,12 +80,14 @@ enum hisp_fw_resource_type {
 	RSC_SHARED_QUERY_ID,
 	RSC_VINRG0_QUERY_ID,
 	RSC_VINRG1_QUERY_ID,
+	RSC_VQUEUE_QUERY_ID,
 	RSC_QUERY_ID_MAX,
 	RSC_RDRMEM               = 128,
 	RSC_DYNMEM,
 	RSC_SHARED_PARA,
 	RSC_VRING0MEM,
 	RSC_VRING1MEM,
+	RSC_VQUEUE,
 	RSC_MAX,
 };
 
@@ -685,6 +687,23 @@ static int hisp_handle_vring1mem(struct rproc *rproc,
 	return hisp_handle_vringmem(rproc, fw_rsc, offset, HISP_VRING1);
 }
 
+static int hisp_handle_vqmem(struct rproc *rproc, void *fw_rsc, int offset)
+{
+	const struct fw_rsc_carveout *rsc = fw_rsc;
+	struct hisp_rproc *hproc = rproc->priv;
+	const struct hisp_vqueue *vq = &hproc->vqueue;
+
+	/* Non-secure startup already maps the preallocated RPMsg buffer. */
+	if (!hisp_nsec_boot_mode() || rsc->da != hisp_nsec_get_vqda() ||
+	    rsc->len != vq->size || rsc->flags != vq->flags) {
+		dev_err(&rproc->dev, "unexpected ISP vqueue da=%#x len=%#x flags=%#x\n",
+			rsc->da, rsc->len, rsc->flags);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 /**
  * hisp_handle_shrmem() - handle the share memory
  * @rproc: the remote processor
@@ -800,6 +819,7 @@ static hisp_handle_resource_t hisp_loading_handlers[RSC_QUERY_ID_MAX] = {
 	[RSC_SHARED_QUERY_ID]     = hisp_handle_shrmem,
 	[RSC_VINRG0_QUERY_ID]     = hisp_handle_vring0mem,
 	[RSC_VINRG1_QUERY_ID]     = hisp_handle_vring1mem,
+	[RSC_VQUEUE_QUERY_ID]     = hisp_handle_vqmem,
 };
 
 static int hisp_rproc_start(struct rproc *rproc)

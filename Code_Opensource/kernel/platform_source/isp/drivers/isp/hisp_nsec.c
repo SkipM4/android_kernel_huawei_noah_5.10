@@ -595,6 +595,11 @@ static int hisp_nsec_bootimg_release(struct rproc *rproc)
 	return 0;
 }
 
+u32 hisp_nsec_get_vqda(void)
+{
+	return hisp_nsec_dev.vqda;
+}
+
 static int hisp_nsec_vqmem_map(struct rproc *rproc)
 {
 	struct hisp_nsec *dev = &hisp_nsec_dev;

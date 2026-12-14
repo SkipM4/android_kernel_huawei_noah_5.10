@@ -283,6 +283,7 @@ int hisp_nsec_jpeg_powerup(void);
 int hisp_nsec_jpeg_powerdn(void);
 int hisp_nsec_device_enable(struct rproc *rproc);
 int hisp_nsec_device_disable(void);
+u32 hisp_nsec_get_vqda(void);
 u64 hisp_nsec_get_pgd(void);
 int hisp_nsec_probe(struct platform_device *pdev);
 int hisp_nsec_remove(struct platform_device *pdev);
