@@ -734,7 +734,7 @@ static irqreturn_t pmic_irq_handler(int irq, void *data)
 {
 	struct vendor_pmic *pmic = (struct vendor_pmic *)data;
 	unsigned int count = kstat_irqs_cpu(irq, smp_processor_id());
-	unsigned long active = 0;
+	bool sample = is_power_of_2(count);
 	unsigned int pending;
 	unsigned long pending_s;
 	int i, offset;
@@ -744,10 +744,11 @@ static irqreturn_t pmic_irq_handler(int irq, void *data)
 	for (i = 0; i < pmic->irqarray; i++) {
 		pending = _spmi_pmic_read(pmic, pmic->irq_addr_arry[i]);
 		pending &= PMIC_MASK_FIELD;
-		if (pending != 0) {
-			active |= BIT(i);
+		if (sample && pending)
+			dev_err(pmic->dev, "irq=%d reg=%#x pending=%#x\n",
+				irq, pmic->irq_addr_arry[i], pending);
+		else if (pending)
 			pr_info("pending[%d]=0x%x\n\r", i, pending);
-		}
 
 		_spmi_pmic_write(pmic, pmic->irq_addr_arry[i], pending);
 		/* solve powerkey order */
@@ -760,10 +761,10 @@ static irqreturn_t pmic_irq_handler(int irq, void *data)
 		}
 	}
 	/* Keep an IRQ storm from filling the ramoops console. */
-	if (is_power_of_2(count))
-		dev_warn(pmic->dev, "%s irq=%d count=%u gpio=%d level=%d active_groups=%#lx\n",
+	if (sample)
+		dev_err(pmic->dev, "%s irq=%d count=%u gpio=%d level=%d\n",
 			pmic->irq_name, irq, count, pmic->gpio,
-			gpio_get_value(pmic->gpio), active);
+			gpio_get_value(pmic->gpio));
 	return IRQ_HANDLED;
 }
 
