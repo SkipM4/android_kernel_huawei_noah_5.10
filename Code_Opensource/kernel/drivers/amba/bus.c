@@ -20,12 +20,12 @@
 #include <linux/platform_device.h>
 #include <linux/reset.h>
 #include <linux/arm-smccc.h>
+#include <platform_include/see/bl31_smc.h>
 
 #include <asm/irq.h>
 
 #define to_amba_driver(d)	container_of(d, struct amba_driver, drv)
 
-#define HISI_SECURE_GPIO_READ_REG   0xc5010004
 #define PID_CID_REG_NUM 4
 #define PID_CID_MASK 255
 #define PID_CID_OFFSET 8
@@ -37,7 +37,7 @@ static unsigned int amba_secure_readl(int offset, u32 base_addr)
 {
 	struct arm_smccc_res res;
 
-	arm_smccc_1_1_smc(HISI_SECURE_GPIO_READ_REG, offset, base_addr, &res);
+	arm_smccc_1_1_smc(SECURE_GPIO_READ_REG, offset, base_addr, &res);
 	return (u32)res.a1;
 }
 

@@ -25,6 +25,7 @@
 #include <linux/pinctrl/consumer.h>
 #include <linux/pm.h>
 #include <linux/arm-smccc.h>
+#include <platform_include/see/bl31_smc.h>
 
 #include <platform_include/basicplatform/linux/vendor_gpio.h>
 #include "gpiolib.h"
@@ -42,8 +43,6 @@
 
 struct hwspinlock       *gpio_hwlock;
 
-#define HISI_SECURE_GPIO_REG_READ   0xc5010004
-#define HISI_SECURE_GPIO_REG_WRITE  0xc5010005
 unsigned char pl061_readb(struct pl061 *chip, unsigned offset)
 {
 	struct amba_device *adev = chip->adev;
@@ -51,7 +50,7 @@ unsigned char pl061_readb(struct pl061 *chip, unsigned offset)
 	struct arm_smccc_res res;
 
 	if (adev->secure_mode) {
-		arm_smccc_1_1_smc(HISI_SECURE_GPIO_REG_READ,
+		arm_smccc_1_1_smc(SECURE_GPIO_READ_REG,
 			offset, adev->res.start, &res);
 		v = (u8)res.a1;
 	} else {
@@ -67,7 +66,7 @@ void pl061_writeb(struct pl061 *chip, unsigned char v, unsigned offset)
 	struct arm_smccc_res res;
 
 	if (adev->secure_mode) {
-		arm_smccc_1_1_smc(HISI_SECURE_GPIO_REG_WRITE, v,
+		arm_smccc_1_1_smc(SECURE_GPIO_WRITE_REG, v,
 			offset, adev->res.start, &res);
 	} else {
 		writeb(v, chip->base + offset);
