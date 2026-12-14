@@ -19,6 +19,7 @@
 #include "./ip_regulator_autofs/freq_autodown.h"
 #include "./ip_regulator_autofs/plat_ip_regulator_autofs.h"
 #include <linux/arm-smccc.h>
+#include <platform_include/see/bl31_smc.h>
 #include <linux/clk.h>
 #include <linux/compiler.h>
 #include <linux/delay.h>
@@ -540,7 +541,7 @@ static int ip_regulator_clock_work(struct regulator_ip *sreg, int flag)
 }
 
 /* ************************* arm trust firmware ******************************* */
-#define IP_REGULATOR_REGISTER_FN_ID 0xc500fff0
+#define IP_REGULATOR_REGISTER_FN_ID IP_REGULATOR_FID_VALUE
 noinline int atfd_service_ip_regulator_smc(u64 _function_id, u64 _arg0,
 	u64 _arg1, u64 _arg2)
 {

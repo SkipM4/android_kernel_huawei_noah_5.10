@@ -71,7 +71,8 @@
 #define FID_RAS_GROUP                        0x2c
 #define FID_ATF_FRAMEWORK_GROUP              0x2d
 #define FID_ATF_FRAMEWORK_TEST               0x2e
-#define FID_BL31_MAXGROUP                    0x33 /* max group */
+#define FID_CLK_GROUP                        0x3b
+#define FID_BL31_MAXGROUP                    0x50 /* max group */
 
 /* Get FID from group and id */
 #define make_fid(group, id)                  ((((OEM_BASE << 16) + group) << \
@@ -167,6 +168,7 @@
  * 0xc3000700 ~ 0xc30007ff
  */
 #define IP_REGULATOR_FID_VALUE               make_fid(FID_REGU_GROUP, 0x00)
+#define CLK_FID_VALUE                        make_fid(FID_CLK_GROUP, 0x00)
 
 /*
  * spmi

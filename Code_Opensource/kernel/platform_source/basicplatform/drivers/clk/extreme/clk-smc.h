@@ -14,6 +14,7 @@
 #define __CLK_SMC_H_
 
 #include <linux/types.h>
+#include <platform_include/see/bl31_smc.h>
 
 /*
  * clk smc handler x0 value, every sec clk cmd needs unique
@@ -34,7 +35,7 @@ enum {
 	CKM_CMD_MUX = 0x20
 };
 
-#define CLK_REGISTER_FN_ID		0xc500f0f0
+#define CLK_REGISTER_FN_ID		CLK_FID_VALUE
 
 struct smc_ppll {
 	uint64_t smc_fid;
