@@ -528,6 +528,7 @@ typedef struct _sensor_t {
 	atomic_t volatile *p_atpowercnt;
 #endif
 	struct sensor_power_setting_array power_down_setting_array;
+	struct regulator *tof_supply;
 } sensor_t;
 
 /* extern function declare */

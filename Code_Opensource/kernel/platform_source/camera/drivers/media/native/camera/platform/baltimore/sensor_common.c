@@ -132,48 +132,47 @@ int hw_sensor_get_thermal(const char *name, int *temp)
 	return rc;
 }
 
-static int hw_tof_pmu_back_v1_power_config(struct device *dev, unsigned char on_off)
+static int hw_tof_pmu_back_v1_power_config(sensor_t *sensor, int on_off)
 {
-	struct regulator *supply = NULL;
-	int ret;
+	struct regulator *supply = sensor->tof_supply;
+	int ret = 0;
+	int err;
 
-	supply = regulator_get(dev, "tof_hi6562");
-	if (IS_ERR(supply)) {
-		cam_err("%s: get tof hi6562 failed\n", __func__);
-		regulator_put(supply);
-		return -1;
+	if (on_off == POWER_OFF) {
+		if (!supply)
+			return 0;
+		goto disable;
 	}
 
-	if (on_off == POWER_ON) {
-		ret = regulator_set_voltage(supply, 2000000, 2000000);
-		if (ret) {
-			cam_err("%s: regulator_set_voltage failed\n", __func__);
-			regulator_put(supply);
-			return -1;
-		}
-		ret = regulator_enable(supply);
-		if (ret) {
-			cam_err("%s: enable tof hi6562 failed\n", __func__);
-			regulator_put(supply);
-			return -1;
-		}
-		ret = regulator_set_voltage(supply, 4000000, 4000000);
-		if (ret) {
-			cam_err("%s: regulator_set_voltage failed\n", __func__);
-			regulator_put(supply);
-			return -1;
-		}
-	} else {
-		ret = regulator_disable(supply);
-		if (ret) {
-			cam_err("%s: disable tof hi6562 failed\n", __func__);
-			regulator_put(supply);
-			return -1;
-		}
+	if (supply)
+		return -EBUSY;
+	supply = regulator_get(sensor->dev, "tof_hi6562");
+	if (IS_ERR(supply))
+		return PTR_ERR(supply);
+
+	ret = regulator_set_voltage(supply, 2000000, 2000000);
+	if (ret)
+		goto put;
+	ret = regulator_enable(supply);
+	if (ret)
+		goto put;
+
+	/* Enable counts belong to the consumer handle, even across power steps. */
+	sensor->tof_supply = supply;
+	ret = regulator_set_voltage(supply, 4000000, 4000000);
+	if (!ret)
+		return 0;
+
+disable:
+	err = regulator_disable(supply);
+	if (err) {
+		cam_err("%s: disable tof hi6562 failed: %d", __func__, err);
+		return err;
 	}
+	sensor->tof_supply = NULL;
+put:
 	regulator_put(supply);
-
-	return 0;
+	return ret;
 }
 
 int mclk_config(sensor_t *s_ctrl, unsigned int id, unsigned int clk, int on)
@@ -982,10 +981,7 @@ static int kernel_sensor_power_config(sensor_t *s_ctrl,
 		break;
 	case SENSOR_HI6562:
 		cam_info("%s, seq_type:%u SENSOR_HI6562", __func__, power_setting->seq_type);
-		if (on_off == POWER_ON)
-			rc = hw_tof_pmu_back_v1_power_config(s_ctrl->dev, POWER_ON);
-		else
-			rc = hw_tof_pmu_back_v1_power_config(s_ctrl->dev, POWER_OFF);
+		rc = hw_tof_pmu_back_v1_power_config(s_ctrl, on_off);
 		break;
 	default:
 		cam_err("%s invalid seq_type %d",
