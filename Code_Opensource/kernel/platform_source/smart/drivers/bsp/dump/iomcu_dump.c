@@ -631,12 +631,16 @@ static int get_iomcu_cfg_base(void)
 
 	if (g_iomcu_cfg_base == NULL) {
 		np = of_find_compatible_node(NULL, NULL, "hisilicon,iomcuctrl");
+		/* Baltimore also exposes this register bank as the IOMCU clock controller. */
+		if (!np)
+			np = of_find_compatible_node(NULL, NULL, "hisilicon,clk-cs-extreme-iomcu-crg");
 		if (!np) {
 			pr_err("can not find  iomcuctrl node !\n");
 			return -1;
 		}
 
 		g_iomcu_cfg_base = of_iomap(np, 0);
+		of_node_put(np);
 		if (g_iomcu_cfg_base == NULL) {
 			pr_err("get g_iomcu_cfg_base  error !\n");
 			return -1;
