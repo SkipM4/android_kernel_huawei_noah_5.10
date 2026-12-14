@@ -9273,6 +9273,10 @@ void __init sched_init(void)
 #endif
 
 	set_load_weight(&init_task, false);
+#ifdef CONFIG_SCHED_DYNAMIC_PRIO
+	/* The first fork takes the parent lock before any child is initialized. */
+	dynamic_prio_init(&init_task);
+#endif
 
 	/*
 	 * The boot idle thread does lazy MMU switching as well:
