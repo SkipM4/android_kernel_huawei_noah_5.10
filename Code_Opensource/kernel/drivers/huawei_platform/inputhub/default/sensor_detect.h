@@ -253,6 +253,11 @@ struct thp_platform_data {
 	char project_id[THP_MAX_PROJECT_ID_LENGTH];
 	uint8_t shb_thp_log;
 	struct thp_gesture_capability gestures;
+	/* Included in the MCU configuration even on single-panel devices. */
+	uint16_t multi_panel_support;
+	uint16_t multi_panel_index;
+	uint16_t support_polymeric_chip;
+	uint16_t support_get_frame_read_once;
 };
 
 struct key_platform_data {
