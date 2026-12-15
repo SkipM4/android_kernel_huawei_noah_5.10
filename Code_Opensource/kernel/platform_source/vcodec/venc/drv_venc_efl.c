@@ -121,9 +121,8 @@ static int32_t get_mem_info(venc_fd_info_t *fd_info, venc_buffer_info_t *mem_inf
 	}
 
 	for (i = 0; i < MAX_SLICE_NUM; i++) {
-		if (fd_info->stream_shared_fd[i] == 0) {
+		if (fd_info->stream_shared_fd[i] == -1)
 			continue;
-		}
 
 		ret = get_mem_info_by_fd(fd_info->stream_shared_fd[i], &mem_info->stream_buffer[i]);
 		if (ret) {
