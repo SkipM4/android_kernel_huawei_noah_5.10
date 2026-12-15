@@ -757,14 +757,11 @@ static void keypad_pmic_key_init_work(struct keypad_pmic_key *gpio_key)
 
 static void keypad_pmic_key_setup_timer(struct keypad_pmic_key *gpio_key)
 {
-	timer_setup(&(gpio_key->key_up_timer), keypad_pmic_keyup_timer,
-		(uintptr_t)gpio_key);
-	timer_setup(&(gpio_key->key_down_timer), keypad_pmic_keydown_timer,
-		(uintptr_t)gpio_key);
+	timer_setup(&gpio_key->key_up_timer, keypad_pmic_keyup_timer, 0);
+	timer_setup(&gpio_key->key_down_timer, keypad_pmic_keydown_timer, 0);
 
 #if defined(CONFIG_HUAWEI_DSM)
-	timer_setup(&dsm_gpio_key_timer, dsm_gpio_key_timer_func,
-		(uintptr_t)gpio_key);
+	timer_setup(&dsm_gpio_key_timer, dsm_gpio_key_timer_func, 0);
 #endif
 }
 
