@@ -2632,6 +2632,10 @@ static int st21nfc_probe(struct i2c_client *client,
 	struct st21nfc_platform_data *platform_data = NULL;
 	struct st21nfc_dev *st21nfc_dev = NULL;
 
+	/* Alternative controllers share the same pins and /sys/nfc link. */
+	if (get_nfc_dmd_probe_flag())
+		return -ENODEV;
+
 	printk("st21nfc_probe\n");
 	get_nfc_watch_type();
 
