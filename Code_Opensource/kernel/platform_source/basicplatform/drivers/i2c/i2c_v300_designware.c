@@ -33,6 +33,7 @@
 #include <linux/version.h>
 #ifndef CONFIG_I2C_DESIGNWARE_UNSEC
 #include <linux/arm-smccc.h>
+#include <platform_include/see/bl31_smc.h>
 #endif
 #include "i2c-designware-core.h"
 #ifdef CONFIG_FMEA_FAULT_INJECTION
@@ -98,7 +99,6 @@
 #define I2C_V300_SEC_SLAVE_MAX_NUM 2
 #define I2C_V300_DEFAULT_SEC_SLAVE 0x28
 #define I2C_V300_DEFAULT_SEC_SLAVE_NUM 1
-#define I2C_V300_SLAVE_WRITE_REG            0xC5010002
 #endif
 
 struct i2c_adapter *device_adap_addr;
@@ -932,9 +932,10 @@ static void hs_dw_i2c_get_secure_slave(struct platform_device *pdev,
 		dev_info(dev, "doesn't have slave-reg property, use default\n");
 	}
 
+	/* BL31 locks each secure slave by controller base and I2C address. */
 	for (i = 0; i < secure_slave_num; i++)
-		arm_smccc_1_1_smc(I2C_V300_SLAVE_WRITE_REG, d->reg_base,
-			secure_slave_reg[i], &res);
+		arm_smccc_1_1_smc(SECURE_I2C_XFER_LOCK, d->reg_base,
+				   secure_slave_reg[i], &res);
 }
 #endif
 

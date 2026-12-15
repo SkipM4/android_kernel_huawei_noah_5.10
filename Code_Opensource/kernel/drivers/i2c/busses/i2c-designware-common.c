@@ -29,22 +29,17 @@
 
 #if defined CONFIG_I2C_V300_DESIGNWARE
 #include <linux/arm-smccc.h>
+#include <platform_include/see/bl31_smc.h>
 
 #define ABRT_HS_ACKDET		6
 #define ABRT_HS_NORSTRT		8
 #define ABRT_USER_ABRT		16
 
-#define I2C_V300_READ_REG               0xc5010000
-#define I2C_V300_WRITE_REG              0xc5010001
-#define I2C_V300_XFER_LOCK              0xc5010002
-#define I2C_V300_XFER_UNLOCK            0xc5010003
-
-
 static u32 secure_dw_readl(u32 base_addr, u32 offset)
 {
 	struct arm_smccc_res res;
 
-	arm_smccc_1_1_smc(I2C_V300_READ_REG, base_addr, offset, &res);
+	arm_smccc_1_1_smc(SECURE_I2C_READ_REG, base_addr, offset, &res);
 	return (u32)res.a1;
 }
 
@@ -52,7 +47,7 @@ static void secure_dw_writel(u32 base_addr, u32 offset, u32 b)
 {
 	struct arm_smccc_res res;
 
-	arm_smccc_1_1_smc(I2C_V300_WRITE_REG, base_addr, offset, b, &res);
+	arm_smccc_1_1_smc(SECURE_I2C_WRITE_REG, base_addr, offset, b, &res);
 }
 
 static char *abort_sources[] = {
