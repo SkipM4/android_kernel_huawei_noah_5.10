@@ -80,7 +80,7 @@ irqreturn_t vfmw_isr(int irq, void *id)
 	if (dev_id > DEC_DEV_NUM)
 		return IRQ_NONE;
 
-	vfmw_get_vdec_glb_callback()->vdec_lock_power_state(flag);
+	vfmw_get_vdec_glb_callback()->vdec_lock_power_state(&flag);
 	if (!vfmw_get_vdec_glb_callback()->vdec_get_power_state()) {
 		dprint(PRN_ERROR, "vdec now power off, irq should exit\n");
 		goto exit;
