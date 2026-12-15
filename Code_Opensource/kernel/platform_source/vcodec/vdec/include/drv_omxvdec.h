@@ -84,4 +84,8 @@ typedef struct vcodec_compat_ioctl_msg {
 #define VDEC_IOCTL_IOMMU_UNMAP \
 	_IO('V', 0x34)
 
+/* Newer OMX clients use the decoder magic and decimal command numbers. */
+#define VDEC_IOCTL_IOMMU_MAP_V2     _IO(VDEC_IOCTL_MAGIC, 33)
+#define VDEC_IOCTL_IOMMU_UNMAP_V2   _IO(VDEC_IOCTL_MAGIC, 34)
+
 #endif

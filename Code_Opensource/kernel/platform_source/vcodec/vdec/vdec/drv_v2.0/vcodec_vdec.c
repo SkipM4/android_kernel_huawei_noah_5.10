@@ -1209,6 +1209,8 @@ static const ioctl_command_node g_ioctl_command_table[] = {
 	{ VDEC_IOCTL_SCD_PROC, handle_scd_proc },
 	{ VDEC_IOCTL_IOMMU_MAP, handle_iommu_map },
 	{ VDEC_IOCTL_IOMMU_UNMAP, handle_iommu_unmap },
+	{ VDEC_IOCTL_IOMMU_MAP_V2, handle_iommu_map },
+	{ VDEC_IOCTL_IOMMU_UNMAP_V2, handle_iommu_unmap },
 	{ VDEC_IOCTL_GET_ACTIVE_REG, handle_vdm_enable },
 	{ VDEC_IOCTL_VDM_PROC, handle_vdm_proc },
 	{ VDEC_IOCTL_SET_CLK_RATE, vdec_ioctl_set_clk_rate },
