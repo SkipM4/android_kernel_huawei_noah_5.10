@@ -579,6 +579,9 @@ long __sys_setreuid(uid_t ruid, uid_t euid)
 	retval = security_task_fix_setuid(new, old, LSM_SETID_RE);
 	if (retval < 0)
 		goto error;
+	retval = set_cred_ucounts(new);
+	if (retval < 0)
+		goto error;
 
 #ifdef CONFIG_HUAWEI_PROC_CHECK_ROOT
 	if (!new->uid.val && (checkroot_setresuid(old->uid.val)))
@@ -640,6 +643,9 @@ long __sys_setuid(uid_t uid)
 	new->fsuid = new->euid = kuid;
 
 	retval = security_task_fix_setuid(new, old, LSM_SETID_ID);
+	if (retval < 0)
+		goto error;
+	retval = set_cred_ucounts(new);
 	if (retval < 0)
 		goto error;
 
@@ -720,6 +726,9 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 	new->fsuid = new->euid;
 
 	retval = security_task_fix_setuid(new, old, LSM_SETID_RES);
+	if (retval < 0)
+		goto error;
+	retval = set_cred_ucounts(new);
 	if (retval < 0)
 		goto error;
 

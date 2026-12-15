@@ -66,6 +66,7 @@ struct cred init_cred = {
 	.cap_bset		= CAP_FULL_SET,
 	.user			= INIT_USER,
 	.user_ns		= &init_user_ns,
+	.ucounts		= &init_ucounts,
 	.group_info		= &init_groups,
 };
 
@@ -126,6 +127,8 @@ static void put_cred_rcu(struct rcu_head *rcu)
 	if (cred->group_info)
 		put_group_info(cred->group_info);
 	free_uid(cred->user);
+	if (cred->ucounts)
+		put_ucounts(cred->ucounts);
 	put_user_ns(cred->user_ns);
 	kmem_cache_free(cred_jar, cred);
 }
@@ -230,6 +233,7 @@ struct cred *cred_alloc_blank(void)
 #ifdef CONFIG_DEBUG_CREDENTIALS
 	new->magic = CRED_MAGIC;
 #endif
+	new->ucounts = get_ucounts(&init_ucounts);
 
 	if (security_cred_alloc_blank(new, GFP_KERNEL_ACCOUNT) < 0)
 		goto error;
@@ -259,6 +263,7 @@ struct cred *prepare_creds(void)
 {
 	struct task_struct *task = current;
 	const struct cred *old;
+	struct ucounts *old_ucounts;
 	struct cred *new;
 
 	validate_process_creds();
@@ -271,6 +276,8 @@ struct cred *prepare_creds(void)
 
 	old = task->cred;
 	memcpy(new, old, sizeof(struct cred));
+	old_ucounts = new->ucounts;
+	new->ucounts = NULL;
 
 	new->non_rcu = 0;
 	atomic_set(&new->usage, 1);
@@ -291,6 +298,10 @@ struct cred *prepare_creds(void)
 #endif
 
 	if (security_prepare_creds(new, old, GFP_KERNEL_ACCOUNT) < 0)
+		goto error;
+
+	new->ucounts = get_ucounts(old_ucounts);
+	if (!new->ucounts)
 		goto error;
 	validate_creds(new);
 #ifndef CONFIG_HKIP_PROTECT_CRED
@@ -674,6 +685,30 @@ int cred_fscmp(const struct cred *a, const struct cred *b)
 }
 EXPORT_SYMBOL(cred_fscmp);
 
+int set_cred_ucounts(struct cred *new)
+{
+	const struct cred *old = current->real_cred;
+	struct ucounts *old_ucounts = new->ucounts;
+	struct ucounts *new_ucounts;
+
+	if (new->user == old->user && new->user_ns == old->user_ns)
+		return 0;
+
+	if (old_ucounts && old_ucounts->ns == new->user_ns &&
+	    uid_eq(old_ucounts->uid, new->euid))
+		return 0;
+
+	new_ucounts = alloc_ucounts(new->user_ns, new->euid);
+	if (!new_ucounts)
+		return -EAGAIN;
+
+	new->ucounts = new_ucounts;
+	if (old_ucounts)
+		put_ucounts(old_ucounts);
+
+	return 0;
+}
+
 /*
  * initialise the credentials stuff
  */
@@ -703,6 +738,7 @@ void __init cred_init(void)
 struct cred *prepare_kernel_cred(struct task_struct *daemon)
 {
 	const struct cred *old;
+	struct ucounts *old_ucounts;
 	struct cred *new;
 
 	new = kmem_cache_alloc(cred_jar, GFP_KERNEL);
@@ -719,6 +755,8 @@ struct cred *prepare_kernel_cred(struct task_struct *daemon)
 	validate_creds(old);
 
 	*new = *old;
+	old_ucounts = new->ucounts;
+	new->ucounts = NULL;
 	new->non_rcu = 0;
 	atomic_set(&new->usage, 1);
 	set_cred_subscribers(new, 0);
@@ -738,6 +776,10 @@ struct cred *prepare_kernel_cred(struct task_struct *daemon)
 	new->security = NULL;
 #endif
 	if (security_prepare_creds(new, old, GFP_KERNEL_ACCOUNT) < 0)
+		goto error;
+
+	new->ucounts = get_ucounts(old_ucounts);
+	if (!new->ucounts)
 		goto error;
 
 	put_cred(old);
