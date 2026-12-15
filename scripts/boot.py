@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 STOCK = ROOT / 'images/backup/NOH-104.2.0.196/boot.img'
 OUT = ROOT / 'out/builtin'
 KEY = ROOT / 'keys/NOH-test-boot.pem'
+KERNEL_MAKEFILE = ROOT / 'Code_Opensource/kernel/Makefile'
+
+
+def kernel_version():
+    values = {}
+    for line in KERNEL_MAKEFILE.read_text().splitlines():
+        match = re.match(r'^(VERSION|PATCHLEVEL|SUBLEVEL)\s*=\s*(\d+)', line)
+        if match:
+            values[match.group(1)] = match.group(2)
+    try:
+        return '.'.join(values[name] for name in ('VERSION', 'PATCHLEVEL', 'SUBLEVEL'))
+    except KeyError as exc:
+        raise SystemExit(f'Missing kernel version field: {exc.args[0]}')
 
 
 def unpack(image, dest):
@@ -36,7 +49,8 @@ def verify_kernel(kernel):
     raw = gzip.decompress(kernel.read_bytes())
     if raw[56:60] != b'ARMd' or raw != kernel.with_suffix('').read_bytes():
         raise SystemExit('Image.gz does not contain the built ARM64 Image')
-    if b'Linux version 5.10.43 (Noah@builtin)' not in raw:
+    expected = kernel_version().encode()
+    if b'Linux version ' + expected + b' (Noah@builtin)' not in raw:
         raise SystemExit('Unexpected kernel release or build identity')
     start = raw.index(b'IKCFG_ST') + 8
     config = gzip.decompress(raw[start:raw.index(b'IKCFG_ED', start)])
@@ -61,7 +75,7 @@ def package(work, version):
     if not version:
         return
 
-    target = ROOT / f'images/test/NOH-5.10.43-builtin-{version}-boot.img'
+    target = ROOT / f'images/test/NOH-{kernel_version()}-builtin-{version}-boot.img'
     target.parent.mkdir(parents=True, exist_ok=True)
     kernel = OUT / 'arch/arm64/boot/Image.gz'
     verify_kernel(kernel)
