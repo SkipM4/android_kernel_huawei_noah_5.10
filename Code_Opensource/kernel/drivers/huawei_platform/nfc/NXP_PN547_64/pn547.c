@@ -70,6 +70,17 @@ HWLOG_REGIST();
 
 #define NFC_DMD_PROBE_TIMER (10 * HZ) /* delay to probe dmd */
 
+/* Chip IDs shared with the NFC HAL. */
+enum pn547_chip_type {
+	NFCTYPE_INVALID = 0,
+	NFCTYPE_ST21NFC = 1,
+	NFCTYPE_PN80T = 2,
+	NFCTYPE_SN110 = 3,
+	NFCTYPE_ST54K = 4,
+	NFCTYPE_THN31 = 5,
+	NFCTYPE_PN553 = 6,
+};
+
 /*lint -save -e528 -e529*/
 static bool ven_felica_status;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
@@ -115,7 +126,7 @@ static t_pmu_reg_control nfc_on_hi6421v900 = {0x40C, 0};
 static t_pmu_reg_control nfc_on_hi6555v300 = {0x22D, 0};
 static t_pmu_reg_control nfc_on_hi6555v500 = {0x2E5, 0};
 static bool g_is_gtboost = false;
-static bool g_is_sn110 = false;
+static enum pn547_chip_type g_chip_type;
 static bool g_is_uid = false;
 static struct timer_list nfc_dmd_probe_timer;
 
@@ -482,29 +493,34 @@ static void get_nfc_on_type(void)
 	hwlog_info("%s: g_nfc_on_type:%d\n", __func__, g_nfc_on_type);
 	return;
 }
-static void get_nfc_chip_type(void)
+static enum pn547_chip_type get_nfc_chip_type(struct device_node *np)
 {
-	char nfc_on_str[MAX_DETECT_SE_SIZE] = {0};
-	int ret;
+	static const struct {
+		const char *name;
+		enum pn547_chip_type id;
+	} chips[] = {
+		{ "st21nfc", NFCTYPE_ST21NFC },
+		{ "pn80t", NFCTYPE_PN80T },
+		{ "sn110u", NFCTYPE_SN110 },
+		{ "nfc_sz", NFCTYPE_SN110 },
+		{ "st54k", NFCTYPE_ST54K },
+		{ "thn31", NFCTYPE_THN31 },
+		{ "nfc_bj", NFCTYPE_THN31 },
+		{ "pn553", NFCTYPE_PN553 },
+	};
+	const char *name;
+	unsigned int i;
 
-	memset(nfc_on_str, 0, MAX_DETECT_SE_SIZE);
-	ret = nfc_get_dts_config_string("nfc_chip_type", "nfc_chip_type",
-					nfc_on_str, sizeof(nfc_on_str));
+	if (of_property_read_string(np, "nfc_chip_type", &name))
+		return NFCTYPE_INVALID;
 
-	if (ret != 0) {
-		memset(nfc_on_str, 0, MAX_DETECT_SE_SIZE);
-		hwlog_err("%s: can't find nfc_chip_type node\n", __func__);
-		return;
-	} else {
-		if (!strncasecmp(nfc_on_str, "sn110u", strlen("sn110u"))) {
-			g_is_sn110 = true;
-		} else {
-			g_is_sn110 = false;
-		}
-	}
-	hwlog_info("%s: nfc_chip_type:%d\n", __func__, g_is_sn110);
-	return;
+	for (i = 0; i < ARRAY_SIZE(chips); i++)
+		if (!strcasecmp(name, chips[i].name))
+			return chips[i].id;
+
+	return NFCTYPE_INVALID;
 }
+
 static void get_nfc_wired_ese_type(void)
 {
 	char nfc_on_str[MAX_DETECT_SE_SIZE] = {0};
@@ -1238,6 +1254,8 @@ static long pn547_dev_ioctl(struct file *filp,
 	int ret  = 0;
 
 	switch (cmd) {
+	case PN547_GET_CHIP_TYPE:
+		return g_chip_type;
 	case PN547_SET_PWR:
 		if (arg == 6) { // 6 means sn110 download complete
 			hwlog_info("%s FW GPIO set to 0x00 >>>>>>>\n", __func__);
@@ -1301,7 +1319,7 @@ static long pn547_dev_ioctl(struct file *filp,
 			/* power off */
 			hwlog_info("%s power off\n", __func__);
 			nfc_gpio_set_value(pn547_dev->firm_gpio, 0);
-			if (g_is_sn110) {
+			if (g_chip_type == NFCTYPE_SN110) {
 				hwlog_info("%s sn110 power on\n", __func__);
 			} else {
 				ret = pn547_bulk_disable(pn547_dev);
@@ -2232,7 +2250,7 @@ static void nfc_record_dmd_probe_timerhandler(unsigned long data)
 
 	del_timer(&nfc_dmd_probe_timer);
 	if (get_nfc_dmd_probe_flag() == 0) {
-		if (g_is_sn110)
+		if (g_chip_type == NFCTYPE_SN110)
 			nfc_record_dmd_info(NFC_DMD_I2C_READ_ERROR_NO, "PN54X-Error-in-Probe-Error:nfc_sz");
 		else
 			nfc_record_dmd_info(NFC_DMD_I2C_READ_ERROR_NO, "PN54X-Error-in-Probe-Error:nfc_dg");
@@ -2342,7 +2360,7 @@ static int recovery_close_nfc(struct i2c_client *client, struct  pn547_dev *pdev
 
 	msleep(10);
 
-	if (g_is_sn110)
+	if (g_chip_type == NFCTYPE_SN110)
 		set_ven_config[7] = 0x00;
 	else
 		set_ven_config[7] = 0x02;
@@ -2938,7 +2956,7 @@ static int pn547_probe(struct i2c_client *client,
 	register_reboot_notifier(&nfc_ven_low_notifier);
 
 	get_nfc_gt_boost();
-	get_nfc_chip_type();
+	g_chip_type = get_nfc_chip_type(client->dev.of_node);
 
 	/*using i2c to find nfc device */
 	ret = check_pn547(client, pn547_dev);
