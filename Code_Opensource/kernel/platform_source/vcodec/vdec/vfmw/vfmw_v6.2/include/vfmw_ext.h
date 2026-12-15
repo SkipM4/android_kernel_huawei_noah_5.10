@@ -65,6 +65,15 @@ typedef struct {
 	vcodec_handle vdec_handle;
 } vfmw_mem_desc;
 
+/* The Linux OMX ABI groups the stream DMA-BUF descriptors after the registers. */
+#define SCD_MAX_RAW_FD_CNT 5
+struct mem_fd_info {
+	uint32_t raw_fd_cnt;
+	int32_t raw_fd[SCD_MAX_RAW_FD_CNT];
+	int32_t buffer_share_fd;
+	int32_t msg_share_fd;
+};
+
 typedef struct {
 	uint8_t int_mask;
 	uint8_t scd_start;
@@ -75,13 +84,17 @@ typedef struct {
 	uint8_t slice_check;
 	uint8_t safe_flag;
 	uint8_t scd_over;
+#ifdef ENV_SOS_KERNEL
 	int32_t buffer_share_fd;
+#endif
 	UADDR buffer_first;
 	UADDR buffer_last;
 	UADDR buffer_init;
 	UADDR roll_addr;
 	UADDR next_addr;
+#ifdef ENV_SOS_KERNEL
 	int32_t msg_share_fd;
+#endif
 	UADDR dn_msg_phy;
 	UADDR up_msg_phy;
 	uint32_t up_len;
@@ -96,6 +109,9 @@ typedef struct {
 	uint32_t cfg_unid;
 	uint32_t int_unid;
 	int32_t ret_errno;
+#ifndef ENV_SOS_KERNEL
+	struct mem_fd_info fd_info;
+#endif
 } scd_reg;
 
 typedef struct {
@@ -116,6 +132,9 @@ typedef struct {
 	uint16_t reg_id;
 	uint16_t work_mode;
 	uint32_t chan_id;
+#ifndef ENV_SOS_KERNEL
+	int32_t out_buf_fd;
+#endif
 } dev_cfg_ioctl;
 
 typedef struct {
@@ -135,7 +154,9 @@ typedef struct {
 	uint32_t is_slc_ldy;
 	uint32_t is_frm_cpy;
 	uint32_t std_cfg;
+#ifdef ENV_SOS_KERNEL
 	uint64_t cur_time;
+#endif
 	int32_t ret_errno;
 	uint32_t use_pxp_num;
 	uint32_t enhance_layer_valid_num;
@@ -151,7 +172,9 @@ typedef struct {
 	uint32_t ctb_num;
 	uint32_t bsp_cycle;
 	uint32_t pxp_cycle;
+#ifdef ENV_SOS_KERNEL
 	uint32_t is_need_wait;
+#endif
 	int32_t ret_errno;
 } dec_back_up;
 

@@ -604,6 +604,7 @@ static void dec_dev_dump_reg_proc(dec_dev_info *dev)
 	dev->ops->dump_reg(dev, reg_id);
 }
 
+#ifdef ENV_SOS_KERNEL
 static int32_t dec_dev_no_block_wait_vdh(dec_dev_cfg *cfg, dec_back_up *back_up,
 	dec_dev_info *dev, dec_back_up_list *back_up_list)
 {
@@ -620,6 +621,7 @@ static int32_t dec_dev_no_block_wait_vdh(dec_dev_cfg *cfg, dec_back_up *back_up,
 
 	return DEC_OK;
 }
+#endif
 
 static int32_t dec_dev_poll_irq(dec_dev_info *dev)
 {
@@ -653,7 +655,6 @@ static int32_t dec_dev_block_wait_vdh(dec_back_up *back_up,
 	dec_dev_info *dev, dec_back_up_list *back_up_list)
 {
 	struct vfmw_global_info *glb_info = pdt_get_glb_info();
-	back_up->is_need_wait = 0;
 	while (dec_dev_reglist_get_back_up(back_up, back_up_list) != DEC_OK) {
 		if (dec_dev_decode_status(dev, back_up_list) != OSAL_OK) {
 			if (dev->reg_dump_enable || glb_info->is_fpga) {
@@ -682,7 +683,6 @@ static int32_t dec_dev_block_wait_vdh(dec_back_up *back_up,
 
 int32_t dec_dev_get_backup(void *dev_cfg, uint32_t instance_id, void *read_backup)
 {
-	dec_dev_cfg *cfg = (dec_dev_cfg *)dev_cfg;
 	dec_dev_info *dev = VCODEC_NULL;
 	dec_back_up_list *back_up_list = VCODEC_NULL;
 	uint16_t dev_id = (get_current_sec_mode() == SEC_MODE) ? 1 : 0;
@@ -695,10 +695,11 @@ int32_t dec_dev_get_backup(void *dev_cfg, uint32_t instance_id, void *read_backu
 
 	back_up_list = dec_dev_get_backup_reglist(instance_id);
 	vfmw_assert_ret(back_up_list, DEC_ERR);
-	if (get_current_sec_mode() == NO_SEC_MODE)
-		return dec_dev_block_wait_vdh(read_backup, dev, back_up_list);
-	else
-		return dec_dev_no_block_wait_vdh(cfg, read_backup, dev, back_up_list);
+#ifdef ENV_SOS_KERNEL
+	return dec_dev_no_block_wait_vdh(dev_cfg, read_backup, dev, back_up_list);
+#else
+	return dec_dev_block_wait_vdh(read_backup, dev, back_up_list);
+#endif
 }
 
 static void dec_dev_suspend_vdh(dec_dev_info *dec_dev)

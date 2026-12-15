@@ -124,7 +124,7 @@ static int32_t vfmw_get_scd_msg_phy_addr(void *dev, UADDR *dn_phy_addr,
 		return VFMW_OK;
 	}
 
-	ret = vfmw_address_restore(dev, reg_in->msg_share_fd, dn_phy_addr, &size);
+	ret = vfmw_address_restore(dev, reg_in->fd_info.msg_share_fd, dn_phy_addr, &size);
 	vfmw_check_return(ret == VFMW_OK, VFMW_ERR);
 	(*up_phy_addr) = (*dn_phy_addr) + SCD_DMSG_SIZE;
 
@@ -186,7 +186,7 @@ static int32_t vfmw_get_seg_buffer_phy_addr(void *dev, scd_reg *reg_in,
 		}
 	}
 
-	ret = vfmw_address_restore(dev, reg_in->buffer_share_fd,
+	ret = vfmw_address_restore(dev, reg_in->fd_info.buffer_share_fd,
 		&maped_buffer_addr, &buffer_size);
 	vfmw_check_return(ret == VFMW_OK, VFMW_ERR);
 
@@ -276,6 +276,7 @@ int32_t vfmw_stm_param_check(void *fd, void *stm_cfg)
 	return VFMW_OK;
 #endif
 	scd_reg_ioctl *reg_config = (scd_reg_ioctl *)stm_cfg;
+	vfmw_check_return(reg_config->reg.fd_info.raw_fd_cnt <= SCD_MAX_RAW_FD_CNT, VFMW_ERR);
 	/* scd_id 1(tee),0(ree) */
 	vfmw_check_return((reg_config->scd_id >= 0) &&
 		(reg_config->scd_id < STM_DEV_NUM), VFMW_ERR);

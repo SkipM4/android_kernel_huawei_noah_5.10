@@ -708,7 +708,7 @@ static int32_t vdec_ioctl_set_clk_rate(struct file *file_handle,
 static int32_t handle_scd_proc(struct file *file_handle,
 	vdec_ioctl_msg *pvdec_msg)
 {
-	scd_reg scd_state_reg;
+	scd_reg scd_state_reg = {0};
 	scd_reg_ioctl scd_reg_cfg;
 	int32_t ret;
 
@@ -756,7 +756,7 @@ exit:
 static int32_t handle_vdm_enable(struct file *file_handle,
 	vdec_ioctl_msg *pvdec_msg)
 {
-	dec_dev_cfg dev_cfg;
+	dec_dev_cfg dev_cfg = {0};
 	int32_t ret;
 
 	check_return(pvdec_msg->out != VCODEC_NULL,
