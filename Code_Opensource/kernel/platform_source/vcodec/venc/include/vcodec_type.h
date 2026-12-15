@@ -40,6 +40,6 @@
 #endif
 
 /* magic number 0-255 */
-#define IOC_TYPE_VENC     'V'
+#define IOC_TYPE_VENC     'v'
 #define VERSION_STRING    "1234"
 #endif

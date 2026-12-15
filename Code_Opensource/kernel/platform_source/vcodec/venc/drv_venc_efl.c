@@ -747,7 +747,7 @@ int32_t venc_drv_encode(struct encode_info *encode_info, struct venc_fifo_buffer
 		return VCODEC_FAILURE;
 	}
 
-	ret = check_buffer_addr(&encode_info->all_reg, &encode_info->mem_info);
+	ret = check_buffer_addr(&encode_info->all_reg, &encode_info->channel.mem_info);
 	if (ret) {
 		VCODEC_FATAL_VENC("check buffer addr error");
 		return VCODEC_FAILURE;

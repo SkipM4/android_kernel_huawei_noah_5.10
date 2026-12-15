@@ -100,13 +100,12 @@ struct channel_info {
 	uint32_t frame_number;     // the frame number of this channel
 	uint32_t frame_type;   // the frame type of this frame
 	uint32_t buf_index;   // the buffer index of this frame
-	uint32_t protocol;
-	uint32_t width;
-	uint32_t height;
 	uint32_t gop;
 	uint32_t framerate;
 	uint32_t bitrate; // targetQP for CRF, bitrate for ABR/CBR
 	uint32_t rcmode;
+	uint32_t is_reset_rc;
+	venc_fd_info_t mem_info;
 };
 
 enum block_size_type {
@@ -151,18 +150,17 @@ struct encode_info {
 	struct channel_info channel; // the channel info of this frame
 	enum reg_cfg_mode reg_cfg_mode;
 	S_HEVC_AVC_REGS_TYPE_CFG all_reg;
-	venc_fd_info_t mem_info;
 	venc_buffer_alloc_info_t venc_inter_buffer;
 	struct clock_info clock_info;
 	struct encode_done_info encode_done_info;  // the read back register info
 	bool enable_power_control_per_frame;
 };
 
-#define CMD_VENC_ENCODE                 _IOWR(IOC_TYPE_VENC, 0x32, struct encode_info)
-#define CMD_VENC_GET_ENCODE_DONE_INFO   _IOR(IOC_TYPE_VENC, 0x36, struct encode_done_info)
+#define CMD_VENC_ENCODE                 _IOWR(IOC_TYPE_VENC, 32, struct encode_info)
+#define CMD_VENC_GET_ENCODE_DONE_INFO   _IOR(IOC_TYPE_VENC, 36, struct encode_done_info)
 
-#define CMD_VENC_IOMMU_MAP              _IO(IOC_TYPE_VENC, 0x33)
-#define CMD_VENC_IOMMU_UNMAP            _IO(IOC_TYPE_VENC, 0x34)
+#define CMD_VENC_IOMMU_MAP              _IO(IOC_TYPE_VENC, 33)
+#define CMD_VENC_IOMMU_UNMAP            _IO(IOC_TYPE_VENC, 34)
 
 #endif
 
