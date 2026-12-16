@@ -2268,7 +2268,7 @@ bool virtqueue_is_broken(struct virtqueue *_vq)
 {
 	struct vring_virtqueue *vq = to_vvq(_vq);
 
-	return READ_ONCE(vq->broken);
+	return vq->broken;
 }
 EXPORT_SYMBOL_GPL(virtqueue_is_broken);
 
@@ -2283,9 +2283,7 @@ void virtio_break_device(struct virtio_device *dev)
 	spin_lock(&dev->vqs_list_lock);
 	list_for_each_entry(_vq, &dev->vqs, list) {
 		struct vring_virtqueue *vq = to_vvq(_vq);
-
-		/* Pairs with READ_ONCE() in virtqueue_is_broken(). */
-		WRITE_ONCE(vq->broken, true);
+		vq->broken = true;
 	}
 	spin_unlock(&dev->vqs_list_lock);
 }
