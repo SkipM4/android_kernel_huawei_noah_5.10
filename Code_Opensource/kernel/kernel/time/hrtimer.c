@@ -880,8 +880,6 @@ static void clock_was_set_work(struct work_struct *work)
 	clock_was_set();
 }
 
-static DECLARE_WORK(hrtimer_work, clock_was_set_work);
-
 /* Also notify timerfd when high-resolution timers are disabled. */
 void clock_was_set_delayed(void)
 {
