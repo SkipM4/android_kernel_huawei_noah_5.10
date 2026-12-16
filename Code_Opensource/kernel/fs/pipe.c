@@ -30,6 +30,9 @@
 #include <asm/ioctls.h>
 
 #include "internal.h"
+
+/* Keep two slots available to avoid blocking pipe semaphore users. */
+#define PIPE_MIN_DEF_BUFFERS 2
 #ifdef CONFIG_HW_FDLEAK
 #include <chipset_common/hwfdleak/fdleak.h>
 #endif
@@ -786,8 +789,9 @@ struct pipe_inode_info *alloc_pipe_info(void)
 	user_bufs = account_pipe_buffers(user, 0, pipe_bufs);
 
 	if (too_many_pipe_buffers_soft(user_bufs) && pipe_is_unprivileged_user()) {
-		user_bufs = account_pipe_buffers(user, pipe_bufs, 1);
-		pipe_bufs = 1;
+		user_bufs = account_pipe_buffers(user, pipe_bufs,
+						 PIPE_MIN_DEF_BUFFERS);
+		pipe_bufs = PIPE_MIN_DEF_BUFFERS;
 	}
 
 	if (too_many_pipe_buffers_hard(user_bufs) && pipe_is_unprivileged_user())
