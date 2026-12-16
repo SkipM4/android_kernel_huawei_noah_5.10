@@ -45,21 +45,17 @@ void xhci_dump_portsc(struct xhci_hcd *xhci)
 	rhub = &xhci->usb2_rhub;
 	u2_port_nums = rhub->num_ports;
 	while (u2_port_nums--) {
-		char str[XHCI_MSG_MAX];
-
 		portsc = readl(rhub->ports[u2_port_nums]->addr);
 		hiusb_pr_err("u2_port_num:%u, portsc[%s]", u2_port_nums,
-				xhci_decode_portsc(str, portsc));
+				xhci_decode_portsc(portsc));
 	}
 
 	rhub = &xhci->usb3_rhub;
 	u3_port_nums = rhub->num_ports;
 	while (u3_port_nums--) {
-		char str[XHCI_MSG_MAX];
-
 		portsc = readl(rhub->ports[u3_port_nums]->addr);
 		hiusb_pr_err("u3_port_num:%u, portsc[%s]", u3_port_nums,
-				xhci_decode_portsc(str, portsc));
+				xhci_decode_portsc(portsc));
 	}
 
 	hiusb_pr_err("-\n");
