@@ -38,6 +38,7 @@ struct msi_desc *alloc_msi_entry(struct device *dev, int nvec,
 	INIT_LIST_HEAD(&desc->list);
 	desc->dev = dev;
 	desc->nvec_used = nvec;
+	raw_spin_lock_init(&desc->mask_lock);
 	if (affinity) {
 		desc->affinity = kmemdup(affinity,
 			nvec * sizeof(*desc->affinity), GFP_KERNEL);

@@ -1824,6 +1824,7 @@ endif
 config RELOCATABLE
 	bool "Build a relocatable kernel image" if EXPERT
 	select ARCH_HAS_RELR
+	select MODULE_REL_CRCS if MODVERSIONS
 	default y
 	help
 	  This builds the kernel as a Position Independent Executable (PIE),

@@ -471,6 +471,7 @@ SYM_FUNC_START_LOCAL(__primary_switched)
 SYM_FUNC_END(__primary_switched)
 
 	.pushsection ".rodata", "a"
+	.balign 8
 SYM_DATA_START(kimage_vaddr)
 	.quad		_text
 SYM_DATA_END(kimage_vaddr)

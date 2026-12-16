@@ -4,6 +4,7 @@
 
 #include <linux/kobject.h>
 #include <linux/list.h>
+#include <linux/spinlock.h>
 
 struct msi_msg {
 	u32	address_lo;	/* low 32 bits of msi message address */
@@ -88,6 +89,7 @@ struct msi_desc {
 	unsigned int			irq;
 	unsigned int			nvec_used;
 	struct device			*dev;
+	raw_spinlock_t			mask_lock;
 	struct msi_msg			msg;
 	struct irq_affinity_desc	*affinity;
 #ifdef CONFIG_IRQ_MSI_IOMMU
