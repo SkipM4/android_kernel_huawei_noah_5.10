@@ -31,10 +31,12 @@ void xhci_dump_op_regs(struct xhci_hcd *xhci)
 
 void xhci_dump_portsc(struct xhci_hcd *xhci)
 {
+#ifdef CONFIG_CHIP_USB_LOG
 	unsigned int u2_port_nums;
 	unsigned int u3_port_nums;
 	struct xhci_hub *rhub;
 	u32 portsc;
+	char str[XHCI_MSG_MAX];
 
 	hiusb_pr_err("+\n");
 	if (!xhci) {
@@ -46,19 +48,22 @@ void xhci_dump_portsc(struct xhci_hcd *xhci)
 	u2_port_nums = rhub->num_ports;
 	while (u2_port_nums--) {
 		portsc = readl(rhub->ports[u2_port_nums]->addr);
-		hiusb_pr_err("u2_port_num:%u, portsc[%s]", u2_port_nums,
-				xhci_decode_portsc(portsc));
+		xhci_decode_portsc(str, portsc);
+		hiusb_pr_err("u2_port_num:%u, portsc[%s]", u2_port_nums, str);
 	}
 
 	rhub = &xhci->usb3_rhub;
 	u3_port_nums = rhub->num_ports;
 	while (u3_port_nums--) {
 		portsc = readl(rhub->ports[u3_port_nums]->addr);
-		hiusb_pr_err("u3_port_num:%u, portsc[%s]", u3_port_nums,
-				xhci_decode_portsc(portsc));
+		xhci_decode_portsc(str, portsc);
+		hiusb_pr_err("u3_port_num:%u, portsc[%s]", u3_port_nums, str);
 	}
 
 	hiusb_pr_err("-\n");
+#else
+	(void)xhci;
+#endif
 }
 
 char *xhci_get_slot_state(struct xhci_hcd *xhci,

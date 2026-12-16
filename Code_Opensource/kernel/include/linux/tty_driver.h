@@ -2,6 +2,9 @@
 #ifndef _LINUX_TTY_DRIVER_H
 #define _LINUX_TTY_DRIVER_H
 
+/* Retain the forward type for the legacy tty_operations ABI slot. */
+struct termiox;
+
 /*
  * This structure defines the interface between the low-level tty
  * driver and the tty routines.  The following routines can be
