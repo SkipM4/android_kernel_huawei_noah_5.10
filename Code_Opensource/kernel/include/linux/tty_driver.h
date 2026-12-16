@@ -239,6 +239,9 @@
 #include <linux/seq_file.h>
 #include <linux/android_kabi.h>
 
+/* Legacy tty ABI placeholder; the termiox ioctls are not implemented. */
+struct termiox;
+
 struct tty_struct;
 struct tty_driver;
 struct serial_icounter_struct;
