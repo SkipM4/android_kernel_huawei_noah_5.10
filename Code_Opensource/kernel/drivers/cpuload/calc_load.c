@@ -299,7 +299,7 @@ int send_to_user_netlink(int data)
 }
 
 /*lint -save -e501 -e64 -e507 -e644 -e64 -e409*/
-static u64 get_idle_time(int cpu)
+static u64 calc_load_get_idle_time(int cpu)
 {
 	u64 idle;
 	u64 idle_time = -1ULL;
@@ -360,7 +360,7 @@ static void get_cpu_time(void)
 		busy_time += kcpustat_cpu(i).cpustat[CPUTIME_SYSTEM];
 
 		total_time = busy_time;
-		total_time += get_idle_time(i);
+		total_time += calc_load_get_idle_time(i);
 		total_time += get_iowait_time(i);
 		total_time += kcpustat_cpu(i).cpustat[CPUTIME_IRQ];
 		total_time += kcpustat_cpu(i).cpustat[CPUTIME_SOFTIRQ];
