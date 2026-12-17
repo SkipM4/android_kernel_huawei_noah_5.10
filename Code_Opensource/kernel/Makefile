@@ -8,7 +8,7 @@ export OBB_PRODUCT_NAME := baltimore
 export TARGET_BOARD_PLATFORM := baltimore
 VERSION = 5
 PATCHLEVEL = 10
-SUBLEVEL = 102
+SUBLEVEL = 103
 EXTRAVERSION =
 NAME = Dare mighty things
 
