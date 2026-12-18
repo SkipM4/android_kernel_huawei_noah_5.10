@@ -538,8 +538,9 @@ static inline void ksys_sync_helper(void) {}
 
 static inline bool pm_wakeup_pending(void) { return false; }
 static inline void pm_system_wakeup(void) {}
-static inline void pm_wakeup_clear(bool reset) {}
+static inline void pm_wakeup_clear(unsigned int irq_number) {}
 static inline void pm_system_irq_wakeup(unsigned int irq_number) {}
+static inline unsigned int pm_wakeup_irq(void) { return 0; }
 
 static inline void lock_system_sleep(void) {}
 static inline void unlock_system_sleep(void) {}

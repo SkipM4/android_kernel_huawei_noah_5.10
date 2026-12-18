@@ -65,6 +65,8 @@ static bool vgic_present;
 
 static DEFINE_PER_CPU(unsigned char, kvm_arm_hardware_enabled);
 DEFINE_STATIC_KEY_FALSE(userspace_irqchip_in_use);
+void *__kvm_bp_vect_base;
+int __kvm_harden_el2_vector_slot = -1;
 
 int kvm_arch_vcpu_should_kick(struct kvm_vcpu *vcpu)
 {
@@ -1369,37 +1371,23 @@ static unsigned long nvhe_percpu_order(void)
 	return size ? get_order(size) : 0;
 }
 
-/* A lookup table holding the hypervisor VA for each vector slot */
-static void *hyp_spectre_vector_selector[BP_HARDEN_EL2_SLOTS];
-
-static void kvm_init_vector_slot(void *base, enum arm64_hyp_spectre_vector slot)
-{
-	hyp_spectre_vector_selector[slot] = __kvm_vector_slot2addr(base, slot);
-}
-
 static int kvm_init_vector_slots(void)
 {
-	int err;
-	void *base;
-
-	base = kern_hyp_va(kvm_ksym_ref(__kvm_hyp_vector));
-	kvm_init_vector_slot(base, HYP_VECTOR_DIRECT);
-
-	base = kern_hyp_va(kvm_ksym_ref(__bp_harden_hyp_vecs));
-	kvm_init_vector_slot(base, HYP_VECTOR_SPECTRE_DIRECT);
-
-	if (!cpus_have_const_cap(ARM64_SPECTRE_V3A))
-		return 0;
-
-	if (!has_vhe()) {
-		err = create_hyp_exec_mappings(__pa_symbol(__bp_harden_hyp_vecs),
-					       __BP_HARDEN_HYP_VECS_SZ, &base);
-		if (err)
-			return err;
+	if (cpus_have_const_cap(ARM64_SPECTRE_V2) ||
+	    cpus_have_const_cap(ARM64_SPECTRE_BHB)) {
+		__kvm_bp_vect_base = kern_hyp_va(kvm_ksym_ref(__bp_harden_hyp_vecs));
 	}
 
-	kvm_init_vector_slot(base, HYP_VECTOR_INDIRECT);
-	kvm_init_vector_slot(base, HYP_VECTOR_SPECTRE_INDIRECT);
+	if (cpus_have_const_cap(ARM64_HARDEN_EL2_VECTORS)) {
+		phys_addr_t vect_pa = __pa_symbol(__bp_harden_hyp_vecs);
+		unsigned long size = __BP_HARDEN_HYP_VECS_SZ;
+
+		__kvm_harden_el2_vector_slot = atomic_inc_return(&arm64_el2_vector_last_slot);
+		BUG_ON(__kvm_harden_el2_vector_slot >= BP_HARDEN_EL2_SLOTS);
+		return create_hyp_exec_mappings(vect_pa, size,
+						&__kvm_bp_vect_base);
+	}
+
 	return 0;
 }
 
@@ -1515,13 +1503,13 @@ static void cpu_hyp_reset(void)
  */
 static void cpu_set_hyp_vector(void)
 {
-	struct bp_hardening_data *data = this_cpu_ptr(&bp_hardening_data);
-	void *vector = hyp_spectre_vector_selector[data->slot];
+	void *vector = kvm_get_hyp_vector();
 
 	if (!is_protected_kvm_enabled())
 		*this_cpu_ptr_hyp_sym(kvm_hyp_vector) = (unsigned long)vector;
 	else
-		kvm_call_hyp_nvhe(__pkvm_cpu_set_vector, data->slot);
+		kvm_call_hyp_nvhe(__pkvm_cpu_set_vector,
+				  this_cpu_read(bp_hardening_data.slot));
 }
 
 static void cpu_hyp_reinit(void)

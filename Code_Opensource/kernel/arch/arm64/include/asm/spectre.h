@@ -9,8 +9,10 @@
 #ifndef __ASM_SPECTRE_H
 #define __ASM_SPECTRE_H
 
-#define BP_HARDEN_EL2_SLOTS 4
-#define __BP_HARDEN_HYP_VECS_SZ	((BP_HARDEN_EL2_SLOTS - 1) * SZ_2K)
+#define __SMCCC_WORKAROUND_1_SMC_SZ 36
+#define __SMCCC_WORKAROUND_3_SMC_SZ 36
+#define __SPECTRE_BHB_LOOP_SZ 44
+#define __SPECTRE_BHB_CLEARBHB_SZ 12
 
 #ifndef __ASSEMBLY__
 
@@ -61,11 +63,18 @@ enum arm64_hyp_spectre_vector {
 typedef void (*bp_hardening_cb_t)(void);
 
 struct bp_hardening_data {
-	enum arm64_hyp_spectre_vector	slot;
-	bp_hardening_cb_t		fn;
+	enum arm64_hyp_spectre_vector slot;
+	int			hyp_vectors_slot;
+	bp_hardening_cb_t	fn;
+	const char		*template_start;
 };
 
 DECLARE_PER_CPU_READ_MOSTLY(struct bp_hardening_data, bp_hardening_data);
+
+static inline struct bp_hardening_data *arm64_get_bp_hardening_data(void)
+{
+	return this_cpu_ptr(&bp_hardening_data);
+}
 
 static inline void arm64_apply_bp_hardening(void)
 {
@@ -90,6 +99,17 @@ enum mitigation_state arm64_get_spectre_v4_state(void);
 bool has_spectre_v4(const struct arm64_cpu_capabilities *cap, int scope);
 void spectre_v4_enable_mitigation(const struct arm64_cpu_capabilities *__unused);
 void spectre_v4_enable_task_mitigation(struct task_struct *tsk);
+
+enum mitigation_state arm64_get_spectre_bhb_state(void);
+bool is_spectre_bhb_affected(const struct arm64_cpu_capabilities *entry, int scope);
+u8 spectre_bhb_loop_affected(int scope);
+void spectre_bhb_enable_mitigation(const struct arm64_cpu_capabilities *__unused);
+void __init smccc_patch_fw_mitigation_conduit(struct alt_instr *alt,
+					      __le32 *origptr, __le32 *updptr,
+					      int nr_inst);
+void noinstr spectre_bhb_patch_loop_iter(struct alt_instr *alt,
+					 __le32 *origptr, __le32 *updptr,
+					 int nr_inst);
 
 enum mitigation_state arm64_get_meltdown_state(void);
 

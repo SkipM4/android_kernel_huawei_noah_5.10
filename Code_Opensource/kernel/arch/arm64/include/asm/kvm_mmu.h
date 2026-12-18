@@ -7,6 +7,7 @@
 #ifndef __ARM64_KVM_MMU_H__
 #define __ARM64_KVM_MMU_H__
 
+#include <asm/spectre.h>
 #include <asm/page.h>
 #include <asm/memory.h>
 #include <asm/mmu.h>
@@ -254,6 +255,35 @@ static inline int kvm_write_guest_lock(struct kvm *kvm, gpa_t gpa,
 }
 
 #define kvm_phys_to_vttbr(addr)		phys_to_ttbr(addr)
+
+#ifdef CONFIG_KVM
+extern void *__kvm_bp_vect_base;
+extern int __kvm_harden_el2_vector_slot;
+
+static inline void *kvm_get_hyp_vector(void)
+{
+	struct bp_hardening_data *data = arm64_get_bp_hardening_data();
+	void *vector = kern_hyp_va(kvm_ksym_ref(__kvm_hyp_vector));
+	int slot = -1;
+
+	if ((cpus_have_const_cap(ARM64_SPECTRE_V2) ||
+	     cpus_have_const_cap(ARM64_SPECTRE_BHB)) && data->template_start) {
+		vector = kern_hyp_va(kvm_ksym_ref(__bp_harden_hyp_vecs));
+		slot = data->hyp_vectors_slot;
+	}
+
+	if (this_cpu_has_cap(ARM64_HARDEN_EL2_VECTORS) && !has_vhe()) {
+		vector = __kvm_bp_vect_base;
+		if (slot == -1)
+			slot = __kvm_harden_el2_vector_slot;
+	}
+
+	if (slot != -1)
+		vector += slot * SZ_2K;
+
+	return vector;
+}
+#endif /* CONFIG_KVM */
 
 static __always_inline u64 kvm_get_vttbr(struct kvm_s2_mmu *mmu)
 {

@@ -12,7 +12,16 @@
 #include <asm/cputype.h>
 #include <asm/cpufeature.h>
 #include <asm/kvm_asm.h>
+#include <asm/spectre.h>
 #include <asm/smp_plat.h>
+
+#ifdef CONFIG_RANDOMIZE_BASE
+static const struct midr_range __maybe_unused ca57_a72[] = {
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_A57),
+	MIDR_ALL_VERSIONS(MIDR_CORTEX_A72),
+	{},
+};
+#endif
 
 static bool __maybe_unused
 is_affected_midr_range(const struct arm64_cpu_capabilities *entry, int scope)
@@ -451,12 +460,17 @@ const struct arm64_cpu_capabilities arm64_errata[] = {
 	},
 #ifdef CONFIG_RANDOMIZE_BASE
 	{
-	/* Must come after the Spectre-v2 entry */
+	/* Must come after the Spectre-v2 entry. */
 		.desc = "Spectre-v3a",
 		.capability = ARM64_SPECTRE_V3A,
 		.type = ARM64_CPUCAP_LOCAL_CPU_ERRATUM,
 		.matches = has_spectre_v3a,
 		.cpu_enable = spectre_v3a_enable_mitigation,
+	},
+	{
+		.desc = "EL2 vector hardening",
+		.capability = ARM64_HARDEN_EL2_VECTORS,
+		ERRATA_MIDR_RANGE_LIST(ca57_a72),
 	},
 #endif
 	{

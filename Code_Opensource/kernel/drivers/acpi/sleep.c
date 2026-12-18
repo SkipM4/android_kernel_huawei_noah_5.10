@@ -1021,6 +1021,7 @@ static bool acpi_s2idle_wake(void)
 			return true;
 		}
 
+		pm_system_cancel_wakeup();
 		acpi_os_wait_events_complete();
 
 		/*

@@ -9,6 +9,8 @@
 #include <linux/percpu.h>
 
 #include <asm/fixmap.h>
+#include <asm/cpufeature.h>
+#include <asm/mmu.h>
 
 extern char vectors[];
 extern char tramp_vectors[];

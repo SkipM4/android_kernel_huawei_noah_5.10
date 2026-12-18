@@ -1277,6 +1277,7 @@ struct bpf_map *bpf_map_get_curr_or_next(u32 *id);
 struct bpf_prog *bpf_prog_get_curr_or_next(u32 *id);
 
 extern int sysctl_unprivileged_bpf_disabled;
+void unpriv_ebpf_notify(int new_state);
 
 static inline bool bpf_allow_ptr_leaks(void)
 {

@@ -71,7 +71,11 @@
 #define ARM64_KVM_PROTECTED_MODE		60
 #define ARM64_HAS_HHEE				61
 
+/* KABI slots 62-76 are reserved; append new capabilities after the range. */
+#define ARM64_HARDEN_EL2_VECTORS		77
+#define ARM64_SPECTRE_BHB			78
+
 /* kabi: reserve 62 - 76 for future cpu capabilities */
-#define ARM64_NCAPS				76
+#define ARM64_NCAPS				79
 
 #endif /* __ASM_CPUCAPS_H */

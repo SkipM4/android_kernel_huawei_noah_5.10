@@ -61,6 +61,9 @@
  */
 #define DMA_ATTR_PRIVILEGED		(1UL << 9)
 
+/* DMA_FROM_DEVICE may overwrite the whole mapping; no bounce-in needed. */
+#define DMA_ATTR_OVERWRITE		(1UL << 10)
+
 /*
  * DMA_ATTR_SYS_CACHE_ONLY: used to indicate that the buffer should be mapped
  * with the correct memory attributes so that it can be cached in the system
