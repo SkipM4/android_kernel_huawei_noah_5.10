@@ -78,6 +78,10 @@ int hkip_check_uid_root(void)
 {
 	const struct cred *creds = NULL;
 
+	/* Firmware loading may temporarily override subjective credentials. */
+	if (current_cred() != current_real_cred())
+		return 0;
+
 	if (hkip_get_current_bit(hkip_uid_root_bits, true))
 		return 0;
 
@@ -85,7 +89,8 @@ int hkip_check_uid_root(void)
 	 * Note: In principles, FSUID cannot be zero if EGID is non-zero.
 	 * But we check it separately anyway, in case of memory corruption.
 	 */
-	creds = (struct cred *)current_cred();
+	/* Temporary kernel overrides must not look like a user credential change. */
+	creds = (struct cred *)current_real_cred();
 	if (unlikely(hkip_compute_uid_root(creds) ||
 		     uid_eq(creds->fsuid, GLOBAL_ROOT_UID))) {
 		pr_alert("UID root escalation!\n");
@@ -110,18 +115,24 @@ static void hkip_update_uid_root(const struct cred *creds)
 static bool hkip_compute_gid_root(const struct cred *creds)
 {
 	return gid_eq(creds->gid, GLOBAL_ROOT_GID) ||
+	       gid_eq(creds->egid, GLOBAL_ROOT_GID) ||
 	       gid_eq(creds->sgid, GLOBAL_ROOT_GID) ||
-	       in_egroup_p(GLOBAL_ROOT_GID);
+	       groups_search(creds->group_info, GLOBAL_ROOT_GID);
 }
 
 int hkip_check_gid_root(void)
 {
 	const struct cred *creds = NULL;
 
+	/* Firmware loading may temporarily override subjective credentials. */
+	if (current_cred() != current_real_cred())
+		return 0;
+
 	if (hkip_get_current_bit(hkip_gid_root_bits, true))
 		return 0;
 
-	creds = (struct cred *)current_cred();
+	/* Temporary kernel overrides must not look like a user credential change. */
+	creds = (struct cred *)current_real_cred();
 	if (unlikely(hkip_compute_gid_root(creds) ||
 		     gid_eq(creds->fsgid, GLOBAL_ROOT_GID))) {
 		pr_alert("GID root escalation!\n");
