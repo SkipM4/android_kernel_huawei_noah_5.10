@@ -7,6 +7,7 @@
  */
 #include <linux/fs.h>
 #include <linux/module.h>
+#include <linux/mount.h>
 #include <linux/backing-dev.h>
 #include <linux/init.h>
 #include <linux/f2fs_fs.h>
@@ -2818,8 +2819,9 @@ static void update_fs_metadata(struct f2fs_sb_info *sbi, int secs)
 	}
 }
 
-int f2fs_resize_fs(struct f2fs_sb_info *sbi, __u64 resize_len)
+int f2fs_resize_fs(struct file *filp, __u64 resize_len)
 {
+	struct f2fs_sb_info *sbi = F2FS_I_SB(file_inode(filp));
 	unsigned int section_size = F2FS_BLKSIZE * BLKS_PER_SEC(sbi);
 	unsigned int secs = DIV_ROUND_UP(resize_len, section_size);
 	__u64 shrunk_blocks = (__u64)secs * BLKS_PER_SEC(sbi);
@@ -2853,9 +2855,15 @@ int f2fs_resize_fs(struct f2fs_sb_info *sbi, __u64 resize_len)
 
 	secs = div_u64(shrunk_blocks, BLKS_PER_SEC(sbi));
 
+	err = mnt_want_write_file(filp);
+	if (err)
+		return err;
+
 	/* stop other GC */
-	if (!down_write_trylock(&sbi->gc_lock))
+	if (!down_write_trylock(&sbi->gc_lock)) {
+		mnt_drop_write_file(filp);
 		return -EAGAIN;
+	}
 
 	/* should skip valid block addr check in some place */
 	sbi->resized = true;
@@ -2877,12 +2885,20 @@ int f2fs_resize_fs(struct f2fs_sb_info *sbi, __u64 resize_len)
 out_unlock:
 	f2fs_unlock_op(sbi);
 	up_write(&sbi->gc_lock);
+	mnt_drop_write_file(filp);
 	if (err)
 		goto out;
 
 	set_sbi_flag(sbi, SBI_IS_RESIZEFS);
 
-	freeze_super(sbi->sb);
+	err = freeze_super(sbi->sb);
+	if (err)
+		goto out_clear_flag;
+	if (f2fs_readonly(sbi->sb)) {
+		err = -EROFS;
+		goto out_thaw;
+	}
+
 	down_write(&sbi->gc_lock);
 	down_write(&sbi->cp_global_sem);
 
@@ -2931,7 +2947,9 @@ recover_out:
 out_err:
 	up_write(&sbi->cp_global_sem);
 	up_write(&sbi->gc_lock);
+out_thaw:
 	thaw_super(sbi->sb);
+out_clear_flag:
 	clear_sbi_flag(sbi, SBI_IS_RESIZEFS);
 out:
 	if (err)

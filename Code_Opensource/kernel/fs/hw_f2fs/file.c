@@ -5691,7 +5691,7 @@ static int f2fs_ioc_resize_fs(struct file *filp, unsigned long arg)
 			   sizeof(param)))
 		return -EFAULT;
 
-	return f2fs_resize_fs(sbi, param.len);
+	return f2fs_resize_fs(filp, param.len);
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
