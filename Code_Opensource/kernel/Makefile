@@ -8,7 +8,7 @@ export OBB_PRODUCT_NAME := baltimore
 export TARGET_BOARD_PLATFORM := baltimore
 VERSION = 5
 PATCHLEVEL = 10
-SUBLEVEL = 175
+SUBLEVEL = 180
 EXTRAVERSION =
 NAME = Dare mighty things
 
@@ -917,7 +917,7 @@ else
 DEBUG_CFLAGS	+= -g
 endif
 
-ifneq ($(LLVM_IAS),1)
+ifndef CONFIG_AS_IS_LLVM
 KBUILD_AFLAGS	+= -Wa,-gdwarf-2
 endif
 
