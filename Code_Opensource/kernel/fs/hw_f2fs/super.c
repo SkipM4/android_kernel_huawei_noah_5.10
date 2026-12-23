@@ -2139,10 +2139,6 @@ static void default_options(struct f2fs_sb_info *sbi)
 #endif
 	F2FS_OPTION(sbi).bggc_mode = BGGC_MODE_ON;
 
-#if (LINUX_VERSION_CODE > KERNEL_VERSION(5, 10, 0))
-	sbi->sb->s_flags &= ~SB_INLINECRYPT;
-#endif
-
 #ifdef CONFIG_F2FS_FS_COMPRESSION_EX
 	set_opt(sbi, COMPRESS_CACHE);
 #endif
