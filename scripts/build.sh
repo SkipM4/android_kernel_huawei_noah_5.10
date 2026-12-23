@@ -15,7 +15,6 @@ export TMPDIR=$root/.tmp
 mkdir -p "$out" "$TMPDIR"
 clang=${NOAH_CLANG:-/home/data/Allen/tools/toolchains/clang-r416183b1}
 export PATH="$clang/bin:$root/tools/bin:$PATH:/home/data/Allen/tools/host/bin"
-export KBUILD_BUILD_USER=Noah KBUILD_BUILD_HOST="$profile"
 export LOCALVERSION= LC_ALL=C
 log=$TMPDIR/$profile.log
 exec 3>&2 >"$log" 2>&1

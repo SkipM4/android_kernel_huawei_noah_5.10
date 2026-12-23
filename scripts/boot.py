@@ -49,8 +49,14 @@ def verify_kernel(kernel):
     raw = gzip.decompress(kernel.read_bytes())
     if raw[56:60] != b'ARMd' or raw != kernel.with_suffix('').read_bytes():
         raise SystemExit('Image.gz does not contain the built ARM64 Image')
-    expected = kernel_version().encode()
-    if b'Linux version ' + expected + b' (Noah@builtin)' not in raw:
+    # Use Kbuild's recorded identity, not the account doing the repack.
+    header = (OUT / 'include/generated/compile.h').read_bytes()
+    identity = dict(re.findall(rb'^#define LINUX_COMPILE_(BY|HOST) "(.+)"$', header, re.M))
+    if len(identity) != 2:
+        raise SystemExit('Missing Kbuild user or host in compile.h')
+    expected = b'Linux version %s (%s@%s)' % (kernel_version().encode(),
+                                             identity[b'BY'], identity[b'HOST'])
+    if expected not in raw:
         raise SystemExit('Unexpected kernel release or build identity')
     start = raw.index(b'IKCFG_ST') + 8
     config = gzip.decompress(raw[start:raw.index(b'IKCFG_ED', start)])
