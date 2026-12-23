@@ -2885,6 +2885,7 @@ static int __dwc3_gadget_start(struct dwc3 *dwc)
 	dwc3_ep0_out_start(dwc);
 
 	dwc3_gadget_enable_irq(dwc);
+	dwc3_enable_susphy(dwc, true);
 
 	return 0;
 
@@ -4685,6 +4686,7 @@ err0:
 
 void dwc3_gadget_exit(struct dwc3 *dwc)
 {
+	dwc3_enable_susphy(dwc, true);
 	usb_del_gadget(dwc->gadget);
 
 	(void)__dwc3_gadget_stop(dwc);

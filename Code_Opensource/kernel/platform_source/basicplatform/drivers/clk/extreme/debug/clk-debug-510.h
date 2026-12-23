@@ -67,6 +67,7 @@ struct clk_core {
 	struct hlist_node	debug_node;
 #endif
 	struct kref		ref;
+	struct hlist_node	rpm_node;
 };
 
 struct clk {

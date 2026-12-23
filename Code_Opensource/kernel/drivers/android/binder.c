@@ -2503,6 +2503,7 @@ static size_t binder_get_object(struct binder_proc *proc,
 
 	read_size = min_t(size_t, sizeof(*object), buffer->data_size - offset);
 	if (offset > buffer->data_size || read_size < sizeof(*hdr) ||
+	    !IS_ALIGNED(offset, sizeof(u32)) ||
 	    binder_alloc_copy_from_buffer(&proc->alloc, object, buffer,
 					  offset, read_size))
 		return 0;
@@ -6142,7 +6143,7 @@ static long binder_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			goto err;
 		break;
 	case BINDER_SET_MAX_THREADS: {
-		int max_threads;
+		u32 max_threads;
 
 		if (copy_from_user(&max_threads, ubuf,
 				   sizeof(max_threads))) {
@@ -7134,7 +7135,7 @@ static void print_binder_proc_stats(struct seq_file *m,
 		ready_threads++;
 
 	seq_printf(m, "  threads: %d\n", count);
-	seq_printf(m, "  requested threads: %d+%d/%d\n"
+	seq_printf(m, "  requested threads: %d+%d/%u\n"
 			"  ready threads %d\n"
 			"  free async space %zd\n", proc->requested_threads,
 			proc->requested_threads_started, proc->max_threads,
@@ -7446,7 +7447,7 @@ static void print_binder_proc_brief(struct seq_file *m,
 	list_for_each_entry(thread, &proc->waiting_threads, waiting_thread_node)
 		ready_threads++;
 
-	seq_printf(m, "%d\t%d\t%d\t%d"
+	seq_printf(m, "%d\t%d\t%u\t%d"
 			"\t%zd\n", proc->requested_threads,
 			proc->requested_threads_started, proc->max_threads,
 			ready_threads,
