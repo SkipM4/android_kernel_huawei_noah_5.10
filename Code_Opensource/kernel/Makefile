@@ -8,7 +8,7 @@ export OBB_PRODUCT_NAME := baltimore
 export TARGET_BOARD_PLATFORM := baltimore
 VERSION = 5
 PATCHLEVEL = 10
-SUBLEVEL = 230
+SUBLEVEL = 235
 EXTRAVERSION =
 NAME = Dare mighty things
 
@@ -1126,6 +1126,11 @@ endif
 # Align the bit size of userspace programs with the kernel
 KBUILD_USERCFLAGS  += $(filter -m32 -m64 --target=%, $(KBUILD_CFLAGS))
 KBUILD_USERLDFLAGS += $(filter -m32 -m64 --target=%, $(KBUILD_CFLAGS))
+
+# userspace programs are linked via the compiler, use the correct linker
+ifdef CONFIG_CC_IS_CLANG
+KBUILD_USERLDFLAGS += $(call cc-option, --ld-path=$(LD))
+endif
 
 # make the checker run with the right architecture
 CHECKFLAGS += --arch=$(ARCH)
