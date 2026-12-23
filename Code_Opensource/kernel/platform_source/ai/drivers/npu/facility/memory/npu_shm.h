@@ -28,9 +28,6 @@
 #include "npu_profiling.h"
 
 extern struct npu_mem_desc *g_sq_desc;
-#ifndef array_size
-#define array_size(n) (sizeof(n) / sizeof((n)[0]))
-#endif
 
 struct npu_mem_info {
 	phys_addr_t phy_addr;

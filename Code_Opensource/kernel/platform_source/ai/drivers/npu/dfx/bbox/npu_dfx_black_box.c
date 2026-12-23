@@ -998,13 +998,13 @@ static int npu_noc_register(void)
 {
 	unsigned int i;
 
-	if (array_size(npu_noc_para) != array_size(modid_array)) {
+	if (ARRAY_SIZE(npu_noc_para) != ARRAY_SIZE(modid_array)) {
 		npu_drv_err("array size not match, para size = %lu, modid size = %lu",
-			array_size(npu_noc_para), array_size(modid_array));
+			ARRAY_SIZE(npu_noc_para), ARRAY_SIZE(modid_array));
 		return -1;
 	}
 
-	for (i = 0; i < array_size(npu_noc_para); i++) {
+	for (i = 0; i < ARRAY_SIZE(npu_noc_para); i++) {
 		npu_drv_info("register noc err, type:%x", modid_array[i]);
 		noc_modid_register(npu_noc_para[i], modid_array[i]);
 	}
