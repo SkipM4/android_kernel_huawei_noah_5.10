@@ -4934,6 +4934,10 @@ retry_cpuset:
 	}
 
 retry:
+	/* A concurrent cpuset change can invalidate the preferred zone. */
+	if (check_retry_cpuset(cpuset_mems_cookie, ac))
+		goto retry_cpuset;
+
 	/* Ensure kswapd doesn't accidentally go to sleep as long as we loop */
 	if (alloc_flags & ALLOC_KSWAPD)
 		wake_all_kswapds(order, gfp_mask, ac);

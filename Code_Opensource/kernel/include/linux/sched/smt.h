@@ -22,7 +22,7 @@ static __always_inline bool sched_smt_active(void)
 }
 enum smt_mode get_smt_mode(int cpu, bool is_current);
 #else
-static inline bool sched_smt_active(void) { return false; }
+static __always_inline bool sched_smt_active(void) { return false; }
 static inline enum smt_mode get_smt_mode(int cpu, bool is_current) { return ST_MODE; }
 #endif
 

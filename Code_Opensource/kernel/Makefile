@@ -8,7 +8,7 @@ export OBB_PRODUCT_NAME := baltimore
 export TARGET_BOARD_PLATFORM := baltimore
 VERSION = 5
 PATCHLEVEL = 10
-SUBLEVEL = 235
+SUBLEVEL = 240
 EXTRAVERSION =
 NAME = Dare mighty things
 
@@ -1138,8 +1138,8 @@ LDFLAGS_vmlinux += --orphan-handling=warn
 endif
 
 # Align the bit size of userspace programs with the kernel
-KBUILD_USERCFLAGS  += $(filter -m32 -m64 --target=%, $(KBUILD_CFLAGS))
-KBUILD_USERLDFLAGS += $(filter -m32 -m64 --target=%, $(KBUILD_CFLAGS))
+KBUILD_USERCFLAGS  += $(filter -m32 -m64 --target=%, $(KBUILD_CPPFLAGS) $(KBUILD_CFLAGS))
+KBUILD_USERLDFLAGS += $(filter -m32 -m64 --target=%, $(KBUILD_CPPFLAGS) $(KBUILD_CFLAGS))
 
 # userspace programs are linked via the compiler, use the correct linker
 ifdef CONFIG_CC_IS_CLANG

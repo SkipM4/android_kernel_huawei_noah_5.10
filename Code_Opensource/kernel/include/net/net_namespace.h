@@ -189,6 +189,7 @@ struct net {
 	struct sock		*crypto_nlsk;
 #endif
 	struct sock		*diag_nlsk;
+	struct llist_node	defer_free_list;
 } __randomize_layout;
 
 #include <linux/seq_file_net.h>
