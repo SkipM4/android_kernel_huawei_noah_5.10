@@ -643,7 +643,7 @@ static int snd_soc_clip_to_platform_max(struct snd_kcontrol *kctl)
 
 out:
 	kfree(uctl);
-	return ret;
+	return ret < 0 ? ret : 0;
 }
 
 /**

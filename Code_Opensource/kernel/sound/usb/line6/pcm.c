@@ -173,6 +173,17 @@ static void line6_buffer_release(struct snd_line6_pcm *line6pcm,
 	clear_bit(type, &pstr->opened);
 	if (!pstr->opened) {
 		line6_wait_clear_audio_urbs(line6pcm, pstr);
+		if (pstr == &line6pcm->in) {
+			unsigned long flags;
+
+			/* prev_fbuf points into the capture buffer we are about
+			 * to free; drop it while no capture URB is in flight.
+			 */
+			spin_lock_irqsave(&line6pcm->in.lock, flags);
+			line6pcm->prev_fbuf = NULL;
+			line6pcm->prev_fsize = 0;
+			spin_unlock_irqrestore(&line6pcm->in.lock, flags);
+		}
 		kfree(pstr->buffer);
 		pstr->buffer = NULL;
 	}

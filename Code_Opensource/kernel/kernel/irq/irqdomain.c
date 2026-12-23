@@ -1470,6 +1470,7 @@ int __irq_domain_alloc_irqs(struct irq_domain *domain, int irq_base,
 	for (i = 0; i < nr_irqs; i++) {
 		ret = irq_domain_trim_hierarchy(virq + i);
 		if (ret) {
+			irq_domain_free_irqs_hierarchy(domain, virq, nr_irqs);
 			mutex_unlock(&irq_domain_mutex);
 			goto out_free_irq_data;
 		}

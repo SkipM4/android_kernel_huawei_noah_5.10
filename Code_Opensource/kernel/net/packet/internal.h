@@ -21,7 +21,6 @@ struct tpacket_kbdq_core {
 	unsigned char	reset_pending_on_curr_blk;
 	unsigned char   delete_blk_timer;
 	unsigned short	kactive_blk_num;
-	unsigned short	blk_sizeof_priv;
 
 	/* last_kactive_blk_num:
 	 * trick to see if user-space has caught up
@@ -34,6 +33,7 @@ struct tpacket_kbdq_core {
 	int		kblk_size;
 	unsigned int	max_frame_len;
 	unsigned int	knum_blocks;
+	unsigned int	blk_sizeof_priv;
 	uint64_t	knxt_seq_num;
 	char		*prev;
 	char		*nxt_offset;
