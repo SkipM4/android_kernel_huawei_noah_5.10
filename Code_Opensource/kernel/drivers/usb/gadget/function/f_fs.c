@@ -254,6 +254,7 @@ static void _ffs_free_dev(struct ffs_dev *dev);
 static void *ffs_acquire_dev(const char *dev_name);
 static void ffs_release_dev(struct ffs_data *ffs_data);
 static int ffs_ready(struct ffs_data *ffs);
+static void ffs_reset_work(struct work_struct *work);
 static void ffs_closed(struct ffs_data *ffs);
 
 /* Misc helper functions ****************************************************/
@@ -1776,6 +1777,7 @@ static struct ffs_data *ffs_data_new(const char *dev_name)
 		return NULL;
 	}
 
+	INIT_WORK(&ffs->reset_work, ffs_reset_work);
 	refcount_set(&ffs->ref, 1);
 	atomic_set(&ffs->opened, 0);
 	atomic_set(&ffs->reseting, 0);
@@ -3338,7 +3340,6 @@ static int ffs_func_set_alt(struct usb_function *f,
 
 	if (ffs->state == FFS_DEACTIVATED) {
 		ffs->state = FFS_CLOSING;
-		INIT_WORK(&ffs->reset_work, ffs_reset_work);
 		schedule_work(&ffs->reset_work);
 		return -ENODEV;
 	}
