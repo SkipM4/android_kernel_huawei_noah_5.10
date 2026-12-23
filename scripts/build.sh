@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-src=$root/Code_Opensource/kernel
+src=$root
 case ${1:-} in
     nolto|builtin) jobs=8 ;;
     device) jobs=4 ;;
@@ -13,8 +13,8 @@ shift
 out=$root/out/$profile
 export TMPDIR=$root/.tmp
 mkdir -p "$out" "$TMPDIR"
-clang=${NOAH_CLANG:-/home/data/Allen/tools/toolchains/clang-r416183b1}
-export PATH="$clang/bin:$root/tools/bin:$PATH:/home/data/Allen/tools/host/bin"
+clang=${NOAH_CLANG:-$(dirname "$(dirname "$(command -v clang)")")}
+export PATH="$clang/bin:$root/tools/bin:$PATH"
 export LOCALVERSION= LC_ALL=C
 log=$TMPDIR/$profile.log
 exec 3>&2 >"$log" 2>&1
@@ -34,7 +34,7 @@ configure() {
         fragments+=("$root/configs/signed.config")
     fi
     fragments+=("$root/configs/$profile.config")
-    make_kernel merge_baltimore_defconfig
+    make_kernel noah_defconfig
     (cd "$out" && "$src/scripts/kconfig/merge_config.sh" -m .config "${fragments[@]}")
     make_kernel olddefconfig
     while IFS= read -r setting; do

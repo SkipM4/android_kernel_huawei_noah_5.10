@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STOCK = ROOT / 'images/backup/NOH-104.2.0.196/boot.img'
 OUT = ROOT / 'out/builtin'
 KEY = ROOT / 'keys/NOH-test-boot.pem'
-KERNEL_MAKEFILE = ROOT / 'Code_Opensource/kernel/Makefile'
+KERNEL_MAKEFILE = ROOT / 'Makefile'
 
 
 def kernel_version():

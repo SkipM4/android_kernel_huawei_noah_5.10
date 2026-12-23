@@ -3,10 +3,11 @@
 /out/
 /build/
 /images/
-/tools/
+/releases/
+/tools/bin/
 /keys/
-/Code_Opensource/external/
-/Code_Opensource/vendor/open_source/
+/external/
+/vendor/open_source/
 /*.7z
 /*.zip
 /*.gz
