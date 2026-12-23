@@ -1591,7 +1591,7 @@ static void mmc_blk_data_prep(struct mmc_queue *mq, struct mmc_queue_req *mqrq,
 		 * at a time in order to accurately determine which
 		 * sectors can be read successfully.
 		 */
-		if (disable_multi)
+		if (disable_multi || (mqrq->retries && rq_data_dir(req) == WRITE))
 			brq->data.blocks = 1;
 
 		/*

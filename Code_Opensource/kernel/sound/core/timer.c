@@ -2107,8 +2107,14 @@ static long __snd_timer_user_ioctl(struct file *file, unsigned int cmd,
 		return snd_timer_user_tselect(file, argp);
 	case SNDRV_TIMER_IOCTL_INFO:
 		return snd_timer_user_info(file, argp);
-	case SNDRV_TIMER_IOCTL_PARAMS:
-		return snd_timer_user_params(file, argp);
+	case SNDRV_TIMER_IOCTL_PARAMS: {
+		int ret;
+
+		mutex_lock(&register_mutex);
+		ret = snd_timer_user_params(file, argp);
+		mutex_unlock(&register_mutex);
+		return ret;
+	}
 	case SNDRV_TIMER_IOCTL_STATUS32:
 		return snd_timer_user_status32(file, argp);
 	case SNDRV_TIMER_IOCTL_STATUS64:

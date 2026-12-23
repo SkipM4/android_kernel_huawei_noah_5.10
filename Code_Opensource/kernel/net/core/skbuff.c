@@ -4669,7 +4669,7 @@ int skb_cow_data_gfp_kernel(struct sk_buff *skb, int tailbits, struct sk_buff **
 }
 EXPORT_SYMBOL_GPL(skb_cow_data_gfp_kernel);
 
-static void sock_rmem_free(struct sk_buff *skb)
+void sock_rmem_free(struct sk_buff *skb)
 {
 	struct sock *sk = skb->sk;
 

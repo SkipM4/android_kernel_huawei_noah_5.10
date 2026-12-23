@@ -1437,10 +1437,6 @@ static __net_init int ipv4_sysctl_init_net(struct net *net)
 		}
 	}
 
-	net->ipv4.ipv4_hdr = register_net_sysctl(net, "net/ipv4", table);
-	if (!net->ipv4.ipv4_hdr)
-		goto err_reg;
-
 	net->ipv4.sysctl_local_reserved_ports = kzalloc(65536 / 8, GFP_KERNEL);
 	if (!net->ipv4.sysctl_local_reserved_ports)
 		goto err_reserved_ports;
@@ -1449,13 +1445,17 @@ static __net_init int ipv4_sysctl_init_net(struct net *net)
 	if (!net->ipv4.sysctl_local_unbindable_ports)
 		goto err_unbindable_ports;
 
+	net->ipv4.ipv4_hdr = register_net_sysctl(net, "net/ipv4", table);
+	if (!net->ipv4.ipv4_hdr)
+		goto err_reg;
+
 	return 0;
 
+err_reg:
+	kfree(net->ipv4.sysctl_local_unbindable_ports);
 err_unbindable_ports:
 	kfree(net->ipv4.sysctl_local_reserved_ports);
 err_reserved_ports:
-	unregister_net_sysctl_table(net->ipv4.ipv4_hdr);
-err_reg:
 	if (!net_eq(net, &init_net))
 		kfree(table);
 err_alloc:
@@ -1474,10 +1474,10 @@ static __net_exit void ipv4_sysctl_exit_net(struct net *net)
 {
 	struct ctl_table *table;
 
-	kfree(net->ipv4.sysctl_local_unbindable_ports);
-	kfree(net->ipv4.sysctl_local_reserved_ports);
 	table = net->ipv4.ipv4_hdr->ctl_table_arg;
 	unregister_net_sysctl_table(net->ipv4.ipv4_hdr);
+	kfree(net->ipv4.sysctl_local_unbindable_ports);
+	kfree(net->ipv4.sysctl_local_reserved_ports);
 	kfree(table);
 }
 
