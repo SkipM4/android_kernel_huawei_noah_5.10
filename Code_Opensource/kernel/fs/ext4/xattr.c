@@ -2023,6 +2023,9 @@ inserted:
 				 * hashed is reliable. Same rules hold for
 				 * e_reusable handling.
 				 */
+				ref = le32_to_cpu(BHDR(new_bh)->h_refcount);
+				if (ref >= EXT4_XATTR_REFCOUNT_MAX)
+					ce->e_reusable = 0;
 				if (hlist_bl_unhashed(&ce->e_hash_list) ||
 				    !ce->e_reusable) {
 					/*
@@ -2039,7 +2042,7 @@ inserted:
 					new_bh = NULL;
 					goto inserted;
 				}
-				ref = le32_to_cpu(BHDR(new_bh)->h_refcount) + 1;
+				ref++;
 				BHDR(new_bh)->h_refcount = cpu_to_le32(ref);
 				if (ref >= EXT4_XATTR_REFCOUNT_MAX)
 					ce->e_reusable = 0;

@@ -987,9 +987,8 @@ static void ims_pcu_process_async_firmware(const struct firmware *fw,
 	ims_pcu_handle_firmware_update(pcu, fw);
 	mutex_unlock(&pcu->cmd_mutex);
 
-	release_firmware(fw);
-
 out:
+	release_firmware(fw);
 	complete(&pcu->async_firmware_done);
 }
 
