@@ -680,6 +680,8 @@ struct spi_controller {
 #if defined CONFIG_SPI_V400
 	struct mutex		msg_mutex;
 #endif
+	/* Serialize device addition and controller removal. */
+	struct mutex		add_lock;
 };
 
 static inline void *spi_controller_get_devdata(struct spi_controller *ctlr)

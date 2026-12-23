@@ -277,6 +277,7 @@
 #define DWC3_GUCTL1_DISREFCLKGTNG_BIT		BIT(11)
 #define DWC3_GUCTL1_LOA_FILTER_EN			BIT(0)
 #define DWC3_GUCTL1_PARKMODE_DISABLE_SS		BIT(17)
+#define DWC3_GUCTL1_RESUME_OPMODE_HS_HOST	BIT(10)
 
 /* Global Status Register */
 #define DWC3_GUCTL_DTOUT(n)			((n) << 0)
@@ -410,6 +411,7 @@
 
 /* Global User Control Register 2 */
 #define DWC3_GUCTL2_RST_ACTBITLATER		BIT(14)
+#define DWC3_GUCTL2_LC_TIMER			BIT(19)
 
 #define DWC3_GRXTHRCFG_USBRXPKTCNTSEL		BIT(26)
 
@@ -1119,6 +1121,8 @@ struct dwc3_scratchpad_array {
  *			change quirk.
  * @dis_tx_ipgap_linecheck_quirk: set if we disable u2mac linestate
  *			check during HS transmit.
+ * @resume_hs_terminations: Set if we enable quirk for fixing improper crc
+ *			generation after resume from suspend.
  * @parkmode_disable_ss_quirk: set if we need to disable all SuperSpeed
  *			instances in park mode.
  * @tx_de_emphasis_quirk: set if we enable Tx de-emphasis quirk
@@ -1241,6 +1245,7 @@ struct dwc3 {
 #define DWC3_REVISION_290A	0x5533290a
 #define DWC3_REVISION_300A	0x5533300a
 #define DWC3_REVISION_310A	0x5533310a
+#define DWC3_REVISION_320A	0x5533320a
 #define DWC3_REVISION_330A	0x5533330a
 
 #define DWC31_REVISION_ANY	0x0
@@ -1366,6 +1371,7 @@ struct dwc3 {
 	unsigned		force_disable_host_lpm:1;
 	unsigned		enable_hst_imm_retry:1;
 	unsigned		async_callbacks:1;
+	unsigned		resume_hs_terminations:1;
 
 	u16			imod_interval;
 
