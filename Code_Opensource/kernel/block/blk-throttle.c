@@ -2243,7 +2243,7 @@ bool blk_throtl_bio(struct bio *bio)
 again:
 #ifdef CONFIG_MAS_UNISTORE_PRESERVE
 	if (blk_queue_query_unistore_enable(q))
-		goto out;
+		goto out_unlock;
 #endif
 	while (true) {
 		if (tg->last_low_overflow_time[rw] == 0)

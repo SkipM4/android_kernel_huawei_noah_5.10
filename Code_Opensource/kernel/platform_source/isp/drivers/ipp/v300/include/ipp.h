@@ -10,6 +10,7 @@
 #ifndef _IPP_CS_H_
 #define _IPP_CS_H_
 
+#include <linux/minmax.h>
 #include <linux/types.h>
 #include <linux/stddef.h>
 
@@ -84,10 +85,6 @@ extern unsigned int kmsgcat_mask;
 #ifndef ALIGN_LONG_UP
 #define ALIGN_LONG_UP(val, al)	(((unsigned long long)(val) \
 	+ (((unsigned long long)(al)) - 1)) & ~(((unsigned long long)(al)) - 1))
-#endif
-
-#ifndef MAX
-#define MAX(x, y)			 ((x) > (y) ? (x) : (y))
 #endif
 
 #define loge_if(x) {\

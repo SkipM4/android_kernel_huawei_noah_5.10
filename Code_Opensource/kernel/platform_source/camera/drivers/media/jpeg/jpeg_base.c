@@ -17,11 +17,11 @@
 #include <linux/version.h>
 #include <platform_include/camera/jpeg/jpeg_base.h>
 
+#include <linux/minmax.h>
 #include <linux/mutex.h>
 #include "cam_log.h"
 #include <securec.h>
 
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define JPEG_TRANSITION_CNT 5
 struct transition_info {
 	unsigned long source_rate;
