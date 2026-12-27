@@ -25,15 +25,16 @@ make_kernel() {
         CROSS_COMPILE_COMPAT=arm-linux-gnueabi- -j"${JOBS:-$jobs}" "$@"
 }
 configure() {
-    local fragments=("$root/configs/common.config")
+    local config_dir="$root/arch/arm64/configs"
+    local fragments=("$config_dir/common.config")
     if [[ $profile == builtin ]]; then
-        fragments+=("$root/configs/nolto.config")
+        fragments+=("$config_dir/nolto.config")
     fi
     if [[ $profile != nolto ]]; then
         python3 "$root/scripts/modules.py" prepare --profile "$profile"
-        fragments+=("$root/configs/signed.config")
+        fragments+=("$config_dir/signed.config")
     fi
-    fragments+=("$root/configs/$profile.config")
+    fragments+=("$config_dir/$profile.config")
     make_kernel noah_defconfig
     (cd "$out" && "$src/scripts/kconfig/merge_config.sh" -m .config "${fragments[@]}")
     make_kernel olddefconfig
