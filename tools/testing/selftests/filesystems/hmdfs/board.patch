@@ -1,0 +1,218 @@
+--- a/authority/authentication.c
++++ b/authority/authentication.c
+@@ -242 +242 @@ __u16 hmdfs_read_perm(struct inode *inod
+-			     sizeof(ret));
++			     sizeof(ret), 0);
+--- a/authority/authentication.h
++++ b/authority/authentication.h
+@@ -24,0 +25,3 @@ struct cache_fs_override {
++/* copied from sdcardfs/multiuser.h */
++#define BASE_USER_RANGE     200000 /* offset for uid ranges for each user */
++
+@@ -31,3 +33,0 @@ struct cache_fs_override {
+-
+-/* copied from sdcardfs/multiuser.h */
+-#define BASE_USER_RANGE     200000 /* offset for uid ranges for each user */
+--- a/file_cloud.c
++++ b/file_cloud.c
+@@ -28,6 +27,0 @@
+-static const struct vm_operations_struct hmdfs_cloud_vm_ops = {
+-	.fault = filemap_fault,
+-	.map_pages = filemap_map_pages,
+-	.page_mkwrite = NULL,
+-};
+-
+@@ -66 +60 @@ int hmdfs_file_open_cloud(struct inode *
+-	lower_file = file_open_root(&root_path, dir_path,
++	lower_file = file_open_root(root_path.dentry, root_path.mnt, dir_path,
+@@ -230 +224 @@ static int hmdfs_readpages_cloud(struct
+-	trace_hmdfs_readpages_cloud(nr_pages, pages);
++	trace_hmdfs_readpages_cloud(nr_pages, ret);
+--- a/file_merge.c
++++ b/file_merge.c
+@@ -606 +606 @@ static int copy_string_from_user(unsigne
+-	if (!access_ok(pos, len))
++	if (!access_ok((const void __user *)pos, len))
+--- a/hmdfs_dentryfile.c
++++ b/hmdfs_dentryfile.c
+@@ -1077 +1077 @@ struct file *create_local_dentry_file_ca
+-	filp = file_open_root(&cache_dir, ".",
++	filp = file_open_root(cache_dir.dentry, cache_dir.mnt, ".",
+@@ -1473 +1473 @@ int get_cloud_cache_file(struct dentry *
+-			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX);
++			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX, 0);
+@@ -1793 +1793 @@ static void store_one(const char *name,
+-			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX);
++			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX, 0);
+--- a/hmdfs_server.c
++++ b/hmdfs_server.c
+@@ -172 +172 @@ struct file *hmdfs_open_path(struct hmdf
+-	file = file_open_root(&root_path, path,
++	file = file_open_root(root_path.dentry, root_path.mnt, path,
+@@ -1637,4 +1636,0 @@ static int hmdfs_notify_change(struct vf
+-#ifdef CONFIG_SDCARD_FS
+-	/* sdcard_fs need to call setattr2, notify_change will call setattr */
+-	return notify_change2(mnt, dentry, attr, delegated_inode);
+-#else
+@@ -1642 +1637,0 @@ static int hmdfs_notify_change(struct vf
+-#endif
+--- a/hmdfs_trace.h
++++ b/hmdfs_trace.h
+@@ -587 +587 @@ TRACE_EVENT(hmdfs_do_readpages_cloud_end
+-	TP_printk("cnt:%d, pos:%llx",
++	TP_printk("cnt:%d, pos:%llx, ret:%d",
+--- a/inode_remote.c
++++ b/inode_remote.c
+@@ -830 +830 @@ int hmdfs_rename_remote(struct inode *ol
+-		if ((con->status == NODE_STAT_ONLINE)) {
++		if (con->status == NODE_STAT_ONLINE) {
+--- a/main.c
++++ b/main.c
+@@ -115 +115 @@ static int hmdfs_xattr_get(const struct
+-			   const char *name, void *value, size_t size)
++			   const char *name, void *value, size_t size, int flags)
+@@ -154,0 +155,2 @@ static int hmdfs_xattr_local_set(struct
++	kuid_t tmp_uid;
++
+@@ -156 +158 @@ static int hmdfs_xattr_local_set(struct
+-	kuid_t tmp_uid = hmdfs_override_inode_uid(d_inode(lower_path.dentry));
++	tmp_uid = hmdfs_override_inode_uid(d_inode(lower_path.dentry));
+@@ -280,3 +281,0 @@ void hmdfs_put_super(struct super_block
+-	hmdfs_info("local_dst is %s, local_src is %s", sbi->local_dst,
+-		   sbi->local_src);
+-
+@@ -663 +662 @@ uint64_t path_hash(const char *path, int
+-static char *get_full_path(struct path *path)
++static int get_full_path(struct path *path, char **result)
+@@ -666 +665 @@ static char *get_full_path(struct path *
+-	char *ret = NULL;
++	int err;
+@@ -670,2 +669 @@ static char *get_full_path(struct path *
+-		goto out;
+-
++		return -ENOMEM;
+@@ -673,5 +671,6 @@ static char *get_full_path(struct path *
+-	if (IS_ERR(tmp))
+-		goto out;
+-
+-	ret = kstrdup(tmp, GFP_KERNEL);
+-out:
++	if (IS_ERR(tmp)) {
++		err = PTR_ERR(tmp);
++	} else {
++		*result = kstrdup(tmp, GFP_KERNEL);
++		err = *result ? 0 : -ENOMEM;
++	}
+@@ -679 +678 @@ out:
+-	return ret;
++	return err;
+@@ -925,3 +924,2 @@ static int hmdfs_fill_super(struct super
+-	sbi->local_src = get_full_path(&lower_path);
+-	if (!sbi->local_src) {
+-		hmdfs_err("get local_src failed!");
++	err = get_full_path(&lower_path, &sbi->local_src);
++	if (err)
+@@ -929 +926,0 @@ static int hmdfs_fill_super(struct super
+-	}
+@@ -984 +981,2 @@ out_freesbi:
+-		hmdfs_clear_share_table(sbi);
++		if (sbi->share_table.share_item_timeout_wq)
++			hmdfs_clear_share_table(sbi);
+@@ -1083 +1081 @@ static int __init hmdfs_init(void)
+-		goto out_err;
++		return err;
+@@ -1094 +1092 @@ static int __init hmdfs_init(void)
+-		goto out_err;
++		goto destroy_caches;
+@@ -1099 +1097 @@ static int __init hmdfs_init(void)
+-		goto out_err;
++		goto unregister_fs;
+@@ -1103 +1101 @@ static int __init hmdfs_init(void)
+-		goto out_err;
++		goto exit_configfs;
+@@ -1107,2 +1105 @@ static int __init hmdfs_init(void)
+-out_err:
+-	hmdfs_sysfs_exit();
++exit_configfs:
+@@ -1109,0 +1107 @@ out_err:
++unregister_fs:
+@@ -1110,0 +1109 @@ out_err:
++destroy_caches:
+--- a/stash.c
++++ b/stash.c
+@@ -1264 +1264 @@ static int hmdfs_open_restore_dst_file(s
+-	dst = file_open_root(&ctx->dst_root_path,
++	dst = file_open_root(ctx->dst_root_path.dentry, ctx->dst_root_path.mnt,
+--- a/super.c
++++ b/super.c
+@@ -13,0 +14 @@
++#include "authority/authentication.h"
+@@ -85 +86,2 @@ int hmdfs_parse_options(struct hmdfs_sb_
+-	unsigned int user_id = 0;
++	bool have_user_id = false;
++	unsigned int user_id;
+@@ -96,4 +98,2 @@ int hmdfs_parse_options(struct hmdfs_sb_
+-	if (data && !options) {
+-		err = -ENOMEM;
+-		goto out;
+-	}
++	if (!options)
++		return -ENOMEM;
+@@ -102,2 +102,4 @@ int hmdfs_parse_options(struct hmdfs_sb_
+-	if (err)
+-		goto out;
++	if (err) {
++		kfree(options);
++		return err;
++	}
+@@ -116,6 +118,3 @@ int hmdfs_parse_options(struct hmdfs_sb_
+-			if (name) {
+-				err = kstrtoul(name, 10, &value);
+-				kfree(name);
+-				name = NULL;
+-				if (err)
+-					goto out;
++			if (!name) {
++				err = -ENOMEM;
++				goto out;
+@@ -122,0 +122,4 @@ int hmdfs_parse_options(struct hmdfs_sb_
++			err = kstrtoul(name, 10, &value);
++			kfree(name);
++			if (err)
++				goto out;
+@@ -124,0 +128,4 @@ int hmdfs_parse_options(struct hmdfs_sb_
++			if (sbi->local_dst) {
++				err = -EINVAL;
++				goto out;
++			}
+@@ -154,0 +162,4 @@ int hmdfs_parse_options(struct hmdfs_sb_
++			if (have_user_id) {
++				err = -EINVAL;
++				goto out;
++			}
+@@ -156,7 +167,12 @@ int hmdfs_parse_options(struct hmdfs_sb_
+-			if (name) {
+-				err = kstrtouint(name, 10, &user_id);
+-				kfree(name);
+-				name = NULL;
+-				if (err)
+-					goto out;
+-				sbi->user_id = user_id;
++			if (!name) {
++				err = -ENOMEM;
++				goto out;
++			}
++			err = kstrtouint(name, 10, &user_id);
++			kfree(name);
++			if (err)
++				goto out;
++			/* get_bundle_uid() must fit a whole account into an int. */
++			if (user_id >= INT_MAX / BASE_USER_RANGE) {
++				err = -ERANGE;
++				goto out;
+@@ -163,0 +180,2 @@ int hmdfs_parse_options(struct hmdfs_sb_
++			sbi->user_id = user_id;
++			have_user_id = true;
+@@ -173 +191 @@ out:
+-	if (sbi->local_dst == NULL)
++	if (!err && (!have_user_id || !sbi->local_dst || !*sbi->local_dst))

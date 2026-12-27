@@ -1,0 +1,55 @@
+--- a/authority/authentication.c
++++ b/authority/authentication.c
+@@ -242 +242 @@ __u16 hmdfs_read_perm(struct inode *inod
+-			     sizeof(ret), 0);
++			     sizeof(ret));
+--- a/hmdfs_dentryfile.c
++++ b/hmdfs_dentryfile.c
+@@ -1473 +1473 @@ int get_cloud_cache_file(struct dentry *
+-			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX, 0);
++			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX);
+@@ -1793 +1793 @@ static void store_one(const char *name,
+-			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX, 0);
++			       DENTRY_FILE_XATTR_NAME, kvalue, PATH_MAX);
+@@ -2556,2 +2556,5 @@ static void hmdfs_rename_bak(struct dent
+-	err = vfs_rename(d_inode(lower_parent), lower_dentry,
+-			 d_inode(lower_parent), new_dentry, NULL, 0);
++	err = vfs_rename(&(struct renamedata) {
++		.old_dir = d_inode(lower_parent), .old_dentry = lower_dentry,
++		.new_dir = d_inode(lower_parent), .new_dentry = new_dentry,
++		.flags = 0,
++	});
+@@ -2846,2 +2849,5 @@ int hmdfs_root_rename(struct hmdfs_sb_in
+-	err = vfs_rename(d_inode(path_old.dentry), old_dentry,
+-			 d_inode(path_new.dentry), new_dentry, NULL, 0);
++	err = vfs_rename(&(struct renamedata) {
++		.old_dir = d_inode(path_old.dentry), .old_dentry = old_dentry,
++		.new_dir = d_inode(path_new.dentry), .new_dentry = new_dentry,
++		.flags = 0,
++	});
+--- a/inode_local.c
++++ b/inode_local.c
+@@ -670,3 +670,5 @@ int hmdfs_rename_local_dentry(struct ino
+-	rc = vfs_rename(d_inode(lower_old_dir_dentry), lower_old_dentry,
+-			d_inode(lower_new_dir_dentry), lower_new_dentry, NULL,
+-			flags);
++	rc = vfs_rename(&(struct renamedata) {
++		.old_dir = d_inode(lower_old_dir_dentry), .old_dentry = lower_old_dentry,
++		.new_dir = d_inode(lower_new_dir_dentry), .new_dentry = lower_new_dentry,
++		.flags = flags,
++	});
+--- a/inode_merge.c
++++ b/inode_merge.c
+@@ -1309,2 +1309,5 @@ int do_rename_merge(struct inode *old_di
+-		ret = vfs_rename(lo_i_old_dir, lo_d_old, lo_i_new_dir, lo_d_new,
+-				 NULL, flags);
++		ret = vfs_rename(&(struct renamedata) {
++			.old_dir = lo_i_old_dir, .old_dentry = lo_d_old,
++			.new_dir = lo_i_new_dir, .new_dentry = lo_d_new,
++			.flags = flags,
++		});
+--- a/main.c
++++ b/main.c
+@@ -115 +115 @@ static int hmdfs_xattr_get(const struct
+-			   const char *name, void *value, size_t size, int flags)
++			   const char *name, void *value, size_t size)
