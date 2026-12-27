@@ -182,6 +182,9 @@ void *hisp_get_ispcpu_shrmem_secva(void)
 {
 	struct hisp_sec *dev = (struct hisp_sec *)&hisp_sec_dev;
 
+	if (!dev->atfshrd_vaddr)
+		return NULL;
+
 	return dev->atfshrd_vaddr + dev->tsmem_offset[ISP_SHARE_MEM_OFFSET];
 }
 

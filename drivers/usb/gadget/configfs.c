@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 #include <linux/configfs.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/slab.h>
 #include <linux/device.h>
 #include <linux/nls.h>
@@ -24,6 +25,14 @@ void acc_disconnect(void);
 #endif
 extern int create_rndis_device(void);
 extern void destroy_rndis_device(void);
+
+#ifdef CONFIG_USB_CONFIGFS_OHOS
+#define GADGET_CLASS_NAME "gadget_usb"
+#define GADGET_DEVICE_FMT "gadget%d"
+#else
+#define GADGET_CLASS_NAME "android_usb"
+#define GADGET_DEVICE_FMT "android%d"
+#endif
 
 static struct class *android_class;
 static struct device *android_device;
@@ -299,6 +308,8 @@ static int unregister_gadget(struct gadget_info *gi)
 	if (!gi->composite.gadget_driver.udc_name)
 		return -ENODEV;
 
+	if (IS_ENABLED(CONFIG_NEXT_USB_FALLBACK) && !strcmp(gi->composite.name, "g1"))
+		next_trial_cancel();
 	ret = usb_gadget_unregister_driver(&gi->composite.gadget_driver);
 	if (ret)
 		return ret;
@@ -310,6 +321,24 @@ static int unregister_gadget(struct gadget_info *gi)
 #ifdef CONFIG_CHIP_USB_CONFIGFS
 #include "../../../platform_source/basicplatform/drivers/usb/gadget/configfs_unlink_funs.c"
 #endif
+
+/* Check the links under gi->lock before bind moves the functions. */
+static bool next_trial_has_hdc(struct gadget_info *gi)
+{
+	struct usb_configuration *c;
+
+	if (!IS_ENABLED(CONFIG_NEXT_USB_FALLBACK) || strcmp(gi->composite.name, "g1"))
+		return false;
+	list_for_each_entry(c, &gi->cdev.configs, list) {
+		struct config_usb_cfg *cfg = container_of(c, struct config_usb_cfg, c);
+		struct usb_function *f;
+
+		list_for_each_entry(f, &cfg->func_list, list)
+			if (!strcmp(f->fi->group.cg_item.ci_name, "ffs.hdc"))
+				return true;
+	}
+	return false;
+}
 
 static ssize_t gadget_dev_desc_UDC_store(struct config_item *item,
 		const char *page, size_t len)
@@ -340,12 +369,21 @@ static ssize_t gadget_dev_desc_UDC_store(struct config_item *item,
 
 		kfree(name);
 	} else {
+		bool trial_hdc;
+
 		if (gi->composite.gadget_driver.udc_name) {
 			ret = -EBUSY;
 			goto err;
 		}
+		trial_hdc = next_trial_has_hdc(gi);
 		gi->composite.gadget_driver.udc_name = name;
 		ret = usb_gadget_probe_driver(&gi->composite.gadget_driver);
+		next_boot_mark(ret ? NEXT_BOOT_UDC_ERROR : NEXT_BOOT_UDC_PROBE);
+		/* A registered UDC already disarmed the trial in usb_add_gadget(). */
+		if (!ret && trial_hdc)
+			next_trial_pending();
+		if (IS_ENABLED(CONFIG_USB_CONFIGFS_OHOS))
+			pr_info_ratelimited("NEXT USB: UDC probe result=%d\n", ret);
 		if (ret) {
 			gi->composite.gadget_driver.udc_name = NULL;
 			goto err;
@@ -1542,6 +1580,7 @@ static void android_work(struct work_struct *data)
 	spin_unlock_irqrestore(&cdev->lock, flags);
 
 	if (status[0]) {
+		next_boot_mark(NEXT_BOOT_USB_CONNECTED);
 		kobject_uevent_env(&gi->dev->kobj, KOBJ_CHANGE, connected);
 		pr_info("%s: sent uevent %s\n", __func__, connected[0]);
 		uevent_sent = true;
@@ -1555,6 +1594,7 @@ static void android_work(struct work_struct *data)
 			msleep(POST_HANDLER_TIME);
 		}
 #endif
+		next_boot_mark(NEXT_BOOT_USB_CONFIGURED);
 		kobject_uevent_env(&gi->dev->kobj, KOBJ_CHANGE, configured);
 		pr_info("%s: sent uevent %s\n", __func__, configured[0]);
 		uevent_sent = true;
@@ -1954,7 +1994,7 @@ static int android_device_create(struct gadget_info *gi)
 	pr_info("%s: mirrorlink work initialized\n", __func__);
 #endif
 	gi->dev = device_create(android_class, NULL,
-			MKDEV(0, 0), NULL, "android%d", gadget_index++);
+			MKDEV(0, 0), NULL, GADGET_DEVICE_FMT, gadget_index++);
 	if (IS_ERR(gi->dev))
 		return PTR_ERR(gi->dev);
 
@@ -2083,6 +2123,7 @@ static struct config_group *gadgets_make(
 
 	if (android_device_create(gi) < 0)
 		goto err;
+	next_boot_mark(NEXT_BOOT_GADGET_CREATED);
 
 	return &gi->group;
 
@@ -2139,7 +2180,7 @@ static int __init gadget_cfs_init(void)
 	ret = configfs_register_subsystem(&gadget_subsys);
 
 #ifdef CONFIG_USB_CONFIGFS_UEVENT
-	android_class = class_create(THIS_MODULE, "android_usb");
+	android_class = class_create(THIS_MODULE, GADGET_CLASS_NAME);
 	if (IS_ERR(android_class))
 		return PTR_ERR(android_class);
 #endif

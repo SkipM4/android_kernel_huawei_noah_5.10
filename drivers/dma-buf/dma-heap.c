@@ -83,7 +83,7 @@ struct dma_buf *dma_heap_buffer_alloc(struct dma_heap *heap, size_t len,
 	if (fd_flags & ~DMA_HEAP_VALID_FD_FLAGS)
 		return ERR_PTR(-EINVAL);
 
-	if (heap_flags & ~DMA_HEAP_VALID_HEAP_FLAGS)
+	if (heap_flags & ~(DMA_HEAP_VALID_HEAP_FLAGS | heap->ops->valid_heap_flags))
 		return ERR_PTR(-EINVAL);
 	/*
 	 * Allocations from all heaps have to begin
@@ -140,14 +140,16 @@ static long dma_heap_ioctl_allocate(struct file *file, void *data)
 {
 	struct dma_heap_allocation_data *heap_allocation = data;
 	struct dma_heap *heap = file->private_data;
+	u64 user_heap_flags = heap_allocation->heap_flags;
 	int fd;
 
-	if (heap_allocation->fd)
+	if (heap_allocation->fd || (user_heap_flags & 0x00ffffff00000000ULL))
 		return -EINVAL;
 
+	/* The userspace helper stores the heap owner in the upper byte. */
 	fd = dma_heap_bufferfd_alloc(heap, heap_allocation->len,
 				     heap_allocation->fd_flags,
-				     heap_allocation->heap_flags);
+				     (unsigned int)user_heap_flags);
 	if (fd < 0)
 		return fd;
 
@@ -300,6 +302,9 @@ struct dma_heap *dma_heap_add(const struct dma_heap_export_info *exp_info)
 	struct dma_heap *heap, *err_ret;
 	unsigned int minor;
 	int ret;
+
+	if (IS_ERR_OR_NULL(dma_heap_class))
+		return ERR_PTR(-ENODEV);
 
 	if (!exp_info->name || !strcmp(exp_info->name, "")) {
 		pr_err("dma_heap: Cannot add heap without a name\n");

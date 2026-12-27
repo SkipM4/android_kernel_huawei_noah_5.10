@@ -243,7 +243,7 @@ int tc_ns_set_native_hash(unsigned long arg, unsigned int cmd_id)
 	uint8_t *buf_to_tee = NULL;
 	struct mb_cmd_pack *mb_pack = NULL;
 
-	ret = check_teecd_auth();
+	ret = check_tee_daemon_auth();
 	if (ret != 0) {
 		tloge("teecd or cadaemon auth failed, ret %d\n", ret);
 		return -EACCES;

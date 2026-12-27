@@ -1,3 +1,5 @@
+#include <asm/asm-offsets.h>
+
 	.text
 	.file	"pagecache_manage.c"
                                         // Start of file scope inline assembly
@@ -2428,14 +2430,14 @@ pch_timeout_work:                       // @pch_timeout_work
 	add	x2, sp, #8                      // =8
 .Ltmp289:
 	.loc	1 885 23                        // kernel/mm/pagecache_manage.c:885:23
-	ldr	x8, [x8, #16]
+	ldr	x8, [x8, #PCH_BDEV_SUPER]
 .Ltmp290:
 	//DEBUG_VALUE: pch_timeout_work:sb <- $x8
 	.loc	1 847 10                        // kernel/mm/pagecache_manage.c:847:10
 	mov	w1, #5
 .Ltmp291:
 	.loc	1 886 12                        // kernel/mm/pagecache_manage.c:886:12
-	ldr	x21, [x8, #256]
+	ldr	x21, [x8, #PCH_SB_BDI]
 .Ltmp292:
 	//DEBUG_VALUE: pch_user_statfs:lookup_flags <- 5
 	//DEBUG_VALUE: pch_timeout_work:wb <- undef
@@ -2695,7 +2697,7 @@ pch_timeout_work:                       // @pch_timeout_work
 	//DEBUG_VALUE: test_bit:nr <- 1
 	.file	181 "/mnt/disk/jenkins/ci/workspace/chipset_pipeline_release/opensource/component_code/vendor/huawei/extra/build/build_script/kirin_kernel_release" "kernel/include/asm-generic/bitops/non-atomic.h"
 	.loc	181 106 16 is_stmt 1            // kernel/include/asm-generic/bitops/non-atomic.h:106:16
-	ldr	x8, [x21, #112]
+	ldr	x8, [x21, #PCH_BDI_WB_STATE]
 .Ltmp330:
 	.loc	1 923 6                         // kernel/mm/pagecache_manage.c:923:6
 	tbz	w8, #1, .LBB8_19
@@ -2770,7 +2772,7 @@ pch_timeout_work:                       // @pch_timeout_work
 	//DEBUG_VALUE: pch_timeout_work:userdata_state <- $w19
 	//DEBUG_VALUE: pch_timeout_work:background_thresh <- [DW_OP_plus_uconst 24, DW_OP_deref] $sp
 	//DEBUG_VALUE: pch_timeout_work:work <- [DW_OP_LLVM_entry_value 1] $x0
-	add	x0, x21, #104                   // =104
+	add	x0, x21, #PCH_BDI_WB
 	//DEBUG_VALUE: writeback_in_progress:wb <- $x0
 .Ltmp340:
 	//DEBUG_VALUE: pch_timeout_work:wb <- $x0
@@ -2869,14 +2871,14 @@ mount_fs_register_pch:                  // @mount_fs_register_pch
 	//DEBUG_VALUE: mount_fs_register_pch:mnt <- $x0
 	//DEBUG_VALUE: mount_fs_register_pch:ret <- 0
 	.loc	1 0 0                           // kernel/mm/pagecache_manage.c:0:0
-	ldr	x8, [x0, #8]
+	ldr	x8, [x0, #PCH_MNT_SB]
 .Ltmp355:
 	//DEBUG_VALUE: mount_fs_register_pch:sb <- $x8
 	mov	w10, #8208
 	movk	w10, #62197, lsl #16
 .Ltmp356:
 	.loc	1 981 10 is_stmt 1              // kernel/mm/pagecache_manage.c:981:10
-	ldr	x9, [x8, #96]
+	ldr	x9, [x8, #PCH_SB_MAGIC]
 .Ltmp357:
 	.loc	1 981 6 is_stmt 0               // kernel/mm/pagecache_manage.c:981:6
 	cmp	x9, x10
@@ -2975,7 +2977,7 @@ mount_fs_register_pch:                  // @mount_fs_register_pch
 	//DEBUG_VALUE: mount_fs_register_pch:mnt <- $x0
 	//DEBUG_VALUE: mount_fs_register_pch:ret <- 0
 	.loc	1 1000 12                       // kernel/mm/pagecache_manage.c:1000:12
-	ldr	x0, [x8, #248]
+	ldr	x0, [x8, #PCH_SB_BDEV]
 .Ltmp378:
 	//DEBUG_VALUE: mount_fs_register_pch:mnt <- [DW_OP_LLVM_entry_value 1] $x0
 	.loc	1 1000 7 is_stmt 0              // kernel/mm/pagecache_manage.c:1000:7
@@ -3143,7 +3145,7 @@ umounting_fs_register_pch:              // @umounting_fs_register_pch
 	//DEBUG_VALUE: umounting_fs_register_pch:sb <- $x0
 	//DEBUG_VALUE: umounting_fs_register_pch:ret <- 0
 	.loc	1 1042 10 is_stmt 1             // kernel/mm/pagecache_manage.c:1042:10
-	ldr	x9, [x0, #96]
+	ldr	x9, [x0, #PCH_SB_MAGIC]
 	mov	w10, #8208
 	movk	w10, #62197, lsl #16
 .Ltmp402:
@@ -3328,7 +3330,7 @@ umounted_fs_register_pch:               // @umounted_fs_register_pch
 	.cfi_offset w29, -16
 .Ltmp435:
 	.loc	1 1083 10 prologue_end          // kernel/mm/pagecache_manage.c:1083:10
-	ldr	x8, [x0, #96]
+	ldr	x8, [x0, #PCH_SB_MAGIC]
 	mov	w9, #8208
 	movk	w9, #62197, lsl #16
 .Ltmp436:

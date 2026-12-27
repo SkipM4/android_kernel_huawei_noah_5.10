@@ -471,7 +471,13 @@ static const char * const fw_path[] = {
 	"/lib/firmware/" UTS_RELEASE,
 	"/lib/firmware",
 	"/odm/etc/firmware",
+#ifdef CONFIG_FW_LOADER_OHOS_PATHS
+	"/chip_prod/etc/firmware",
+#endif
 	"/vendor/firmware/ivp",
+#ifdef CONFIG_FW_LOADER_OHOS_PATHS
+	"/vendor/firmware",
+#endif
 	"/system/vendor/firmware"
 };
 

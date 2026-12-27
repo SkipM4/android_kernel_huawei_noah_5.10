@@ -463,6 +463,7 @@ STATIC int32_t hi110x_get_board_pmu_clk32k(struct platform_device *pdev)
     struct clk *clk = NULL;
     struct device *dev = NULL;
 
+    g_st_board_info.clk_32k = NULL;
     ret = get_board_custmize(DTS_NODE_HISI_HI110X, DTS_PROP_CLK_32K, &clk_name);
     if (ret != BOARD_SUCC) {
         ps_print_err("NO dts prop %s\n", DTS_PROP_CLK_32K);
@@ -474,8 +475,12 @@ STATIC int32_t hi110x_get_board_pmu_clk32k(struct platform_device *pdev)
 
     dev = &pdev->dev;
     clk = devm_clk_get(dev, clk_name);
-    if (clk == NULL) {
-        ps_print_err("Get 32k clk %s failed!!!\n", clk_name);
+    if (IS_ERR_OR_NULL(clk)) {
+        ret = clk ? PTR_ERR(clk) : -ENOENT;
+        if (ret == -EPROBE_DEFER) {
+            return ret;
+        }
+        ps_print_err("Get 32k clk %s failed: %d\n", clk_name, ret);
         chr_exception_report(CHR_PLATFORM_EXCEPTION_EVENTID, CHR_SYSTEM_PLAT, CHR_LAYER_DRV,
                              CHR_PLT_DRV_EVENT_DTS, CHR_PLAT_DRV_ERROR_32K_CLK_DTS);
         return BOARD_FAIL;
@@ -956,8 +961,7 @@ STATIC int32_t hi110x_sys_attr_dts_init(struct platform_device *pdev)
 
     ret = hi110x_get_board_pmu_clk32k(pdev);
     if (ret != BOARD_SUCC) {
-        ps_print_err("hi110x_check_pmu_clk_share failed\n");
-        goto sys_cfg_fail;
+        return ret;
     }
 
     ret = hi110x_get_board_uart_port();

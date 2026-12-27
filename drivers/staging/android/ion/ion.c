@@ -39,6 +39,8 @@
 #include <linux/vmalloc.h>
 #include <linux/debugfs.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-heap.h>
+#include <uapi/linux/dma-heap.h>
 #include <linux/idr.h>
 #include <linux/platform_drivers/mm_ion.h>
 #include <linux/platform_device.h>
@@ -729,13 +731,14 @@ static void ion_alloc_flush_buffer(size_t len, unsigned int flags, struct ion_bu
 	}
 }
 
-int ion_alloc(size_t len, unsigned int heap_id_mask, unsigned int flags)
+static struct dma_buf *ion_alloc_dmabuf(size_t len, unsigned int heap_id_mask,
+					unsigned int flags, unsigned int mode)
 {
 	struct ion_device *dev = internal_dev;
 	struct ion_buffer *buffer = NULL;
 	struct ion_heap *heap;
 	DEFINE_DMA_BUF_EXPORT_INFO(exp_info);
-	int fd;
+	int ret;
 	struct dma_buf *dmabuf;
 	struct ion_debug_info ion_dbg_info;
 
@@ -750,10 +753,10 @@ int ion_alloc(size_t len, unsigned int heap_id_mask, unsigned int flags)
 	 */
 
 	ion_debug_get_meminfo(&ion_dbg_info);
-	fd = ion_alloc_para_process(&ion_dbg_info, &len, &heap_id_mask, &flags);
-	if (fd) {
+	ret = ion_alloc_para_process(&ion_dbg_info, &len, &heap_id_mask, &flags);
+	if (ret) {
 		pr_err("%s: Incorrect alloc size.\n", __func__);
-		return fd;
+		return ERR_PTR(ret);
 	}
 
 	ion_debug_get_timeinfo(&ion_dbg_info, ION_ALLOC_START);
@@ -774,23 +777,32 @@ int ion_alloc(size_t len, unsigned int heap_id_mask, unsigned int flags)
 	ion_debug_print_info(&ion_dbg_info, len, heap_id_mask, flags);
 
 	if (!buffer)
-		return -ENODEV;
+		return ERR_PTR(-ENODEV);
 
 	if (IS_ERR(buffer))
-		return PTR_ERR(buffer);
+		return ERR_CAST(buffer);
 
 	ion_alloc_flush_buffer(len, flags, buffer);
 
 	exp_info.ops = &dma_buf_ops;
 	exp_info.size = buffer->size;
-	exp_info.flags = O_RDWR;
+	exp_info.flags = mode;
 	exp_info.priv = buffer;
 
 	dmabuf = dma_buf_export(&exp_info);
-	if (IS_ERR(dmabuf)) {
+	if (IS_ERR(dmabuf))
 		_ion_buffer_destroy(buffer);
+	return dmabuf;
+}
+
+int ion_alloc(size_t len, unsigned int heap_id_mask, unsigned int flags)
+{
+	struct dma_buf *dmabuf;
+	int fd;
+
+	dmabuf = ion_alloc_dmabuf(len, heap_id_mask, flags, O_RDWR);
+	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
-	}
 
 	fd = dma_buf_fd(dmabuf, O_CLOEXEC);
 	if (fd < 0) {
@@ -800,6 +812,50 @@ int ion_alloc(size_t len, unsigned int heap_id_mask, unsigned int flags)
 
 	return fd;
 }
+
+#ifdef CONFIG_ION_OHOS_SYSTEM_HEAP
+static struct dma_buf *ion_ohos_allocate(struct dma_heap *heap, unsigned long len,
+					 unsigned long fd_flags,
+					 unsigned long heap_flags)
+{
+	unsigned int mode = fd_flags & O_ACCMODE;
+	unsigned int ion_heap_id = BIT(ION_SYSTEM_HEAP_ID);
+	unsigned int ion_flags = heap_flags & ION_FLAG_CACHED;
+
+	if (mode == O_ACCMODE ||
+	    heap_flags & ~(ION_FLAG_CACHED | DMA_HEAP_FLAG_CAMERA_CMA))
+		return ERR_PTR(-EINVAL);
+
+	if (heap_flags & DMA_HEAP_FLAG_CAMERA_CMA) {
+		ion_flags |= ION_FLAG_CAM_CMA_BUFFER;
+		ion_heap_id |= BIT(ION_CAMERA_HEAP_ID);
+	}
+
+	/* The MM IOMMU needs the original ION dma_buf_ops and private data. */
+	return ion_alloc_dmabuf(len, ion_heap_id, ion_flags, mode);
+}
+
+static const struct dma_heap_ops ion_ohos_ops = {
+	.allocate = ion_ohos_allocate,
+	.valid_heap_flags = ION_FLAG_CACHED | DMA_HEAP_FLAG_CAMERA_CMA,
+};
+
+static void ion_ohos_register(struct ion_heap *heap)
+{
+	const struct dma_heap_export_info info = {
+		.name = "system_heap",
+		.ops = &ion_ohos_ops,
+	};
+	struct dma_heap *dma_heap;
+
+	if (heap->type != ION_HEAP_TYPE_SYSTEM || heap->id != ION_SYSTEM_HEAP_ID)
+		return;
+
+	dma_heap = dma_heap_add(&info);
+	if (IS_ERR(dma_heap))
+		pr_err("system_heap registration failed: %ld\n", PTR_ERR(dma_heap));
+}
+#endif
 
 struct ion_device *get_ion_device(void)
 {
@@ -1126,6 +1182,9 @@ void ion_device_add_heap(struct ion_heap *heap)
 
 	dev->heap_cnt++;
 	up_write(&dev->lock);
+#ifdef CONFIG_ION_OHOS_SYSTEM_HEAP
+	ion_ohos_register(heap);
+#endif
 }
 EXPORT_SYMBOL(ion_device_add_heap);
 

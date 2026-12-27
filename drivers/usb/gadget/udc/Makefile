@@ -3,6 +3,7 @@
 CFLAGS_trace.o			:= -I$(src)
 
 udc-core-y			:= core.o trace.o
+udc-core-$(CONFIG_NEXT_USB_FALLBACK) += next_trial.o
 
 #
 # USB peripheral controller drivers

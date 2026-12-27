@@ -28,6 +28,7 @@
 #include <linux/usb/audio.h>
 #include <linux/version.h>
 #include <linux/extcon.h>
+#include <linux/next_boot.h>
 #include <linux/version.h>
 #include <linux/interrupt.h>
 #include <linux/suspend.h>
@@ -322,7 +323,9 @@ static int start_device(struct chip_dwc3_device *chip_dwc)
 			usb_err("start peripheral error\n");
 			return ret;
 		}
+		next_boot_mark(NEXT_BOOT_DWC3_PERIPHERAL);
 	} else {
+		next_boot_mark(NEXT_BOOT_DWC3_CHARGE_ONLY);
 		usb_dbg("it need notify USB_CONNECT_DCP while a real charger connected\n");
 		chip_dwc->speed = USB_CONNECT_DCP;
 		if (!queue_work(system_power_efficient_wq,
@@ -968,6 +971,7 @@ static void handle_event(struct chip_dwc3_device *chip_dwc,
 
 	switch (event_type) {
 	case CHARGER_CONNECT_EVENT:
+		next_boot_mark(NEXT_BOOT_DWC3_CONNECT);
 		handle_charger_connect_event(chip_dwc);
 		chip_dwc->start_device_complete_time_stamp = jiffies;
 		break;
@@ -1288,13 +1292,21 @@ static void notify_speed_change_if_off(struct chip_dwc3_device *chip_dwc3,
 	}
 }
 
-/*
- * return 0 means event was accepted, others means event was rejected.
- */
+static void record_usb_event(struct chip_dwc3_device *chip_dwc3,
+			     enum otg_dev_event_type event)
+{
+	chip_dwc3->last_event = event;
+	save_event_time_stamp(chip_dwc3, event);
+	if (event == CHARGER_CONNECT_EVENT || event == CHARGER_DISCONNECT_EVENT)
+		chip_dwc3_wake_lock(chip_dwc3);
+}
+
+/* Return 0 if the event was accepted. */
 int chip_usb_queue_event(struct chip_usb_event *usb_event)
 {
 	int ret = 0;
 #ifdef CONFIG_USB_DWC3_DUAL_ROLE
+	const bool retry = IS_ENABLED(CONFIG_CHIP_USB_PD_RETRY);
 	unsigned long flags;
 	struct chip_dwc3_device *chip_dwc3 = chip_dwc3_dev;
 	enum otg_dev_event_type event;
@@ -1315,15 +1327,13 @@ int chip_usb_queue_event(struct chip_usb_event *usb_event)
 	event = usb_event->type;
 	if (event_check(chip_dwc3->last_event, event)) {
 		usb_dbg("event: %s\n", event_type_string(event));
-		chip_dwc3->last_event = event;
-
-		save_event_time_stamp(chip_dwc3, event);
-
-		if ((event == CHARGER_CONNECT_EVENT)
-				|| (event == CHARGER_DISCONNECT_EVENT))
-			chip_dwc3_wake_lock(chip_dwc3);
+		if (!retry)
+			record_usb_event(chip_dwc3, event);
 
 		if (!event_enqueue(chip_dwc3, usb_event)) {
+			/* Advancing last_event on -EBUSY rejects the retry as a duplicate. */
+			if (retry)
+				record_usb_event(chip_dwc3, event);
 			if (!queue_work(system_power_efficient_wq,
 					&chip_dwc3->event_work))
 				usb_err("schedule event_work wait:%d\n", event);
@@ -1332,7 +1342,8 @@ int chip_usb_queue_event(struct chip_usb_event *usb_event)
 			ret = -EBUSY;
 		}
 
-		notify_speed_change_if_off(chip_dwc3, event);
+		if (!ret || !retry)
+			notify_speed_change_if_off(chip_dwc3, event);
 	} else {
 		usb_err("last event: [%s], event [%s] was rejected.\n",
 			event_type_string(chip_dwc3->last_event),

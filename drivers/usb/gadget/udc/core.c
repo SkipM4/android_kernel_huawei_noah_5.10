@@ -8,6 +8,7 @@
 
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/device.h>
 #include <linux/list.h>
 #include <linux/err.h>
@@ -1331,6 +1332,8 @@ int usb_add_gadget(struct usb_gadget *gadget)
 	if (ret)
 		goto err_unlist_udc;
 
+	next_trial_cancel();
+	next_boot_mark(NEXT_BOOT_UDC_PRESENT);
 	usb_gadget_set_state(gadget, USB_STATE_NOTATTACHED);
 	udc->vbus = true;
 
@@ -1519,6 +1522,7 @@ static int udc_bind_to_driver(struct usb_udc *udc, struct usb_gadget_driver *dri
 	}
 	usb_gadget_enable_async_callbacks(udc);
 
+	next_boot_mark(NEXT_BOOT_UDC_BOUND);
 	usb_udc_connect_control(udc);
 
 	kobject_uevent(&udc->dev.kobj, KOBJ_CHANGE);

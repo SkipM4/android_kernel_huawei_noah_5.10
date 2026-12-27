@@ -1448,6 +1448,9 @@ static void clk_pmu_init(struct device_node *np)
 }
 CLK_OF_DECLARE_DRIVER(clk_pmu,
 	"hisilicon,clk-cs-extreme-pmu", clk_pmu_init);
+/* NOH NEXT uses the same PMU clock table without the CS infix. */
+CLK_OF_DECLARE_DRIVER(clk_pmu_noh,
+	"hisilicon,clk-extreme-pmu", clk_pmu_init);
 
 
 static void clk_fast_dvfs_init(struct device_node *np)

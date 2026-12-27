@@ -16,6 +16,7 @@
  *
  */
 
+#include <linux/of_platform.h>
 #include "hisi_scharger_v600.h"
 #ifdef CONFIG_HUAWEI_CHARGER_AP
 #include <chipset_common/hwpower/common_module/power_thermalzone.h>
@@ -2179,6 +2180,25 @@ static int hi6526_usb_notifier_call(struct notifier_block *usb_nb,
 	return NOTIFY_OK;
 }
 
+#ifdef CONFIG_SCHARGER_V600_TYPEC_CHILD
+static void hi6526_register_typec(struct hi6526_device_info *di)
+{
+	struct device_node *child;
+
+	child = of_get_compatible_child(di->dev->of_node, "hisilicon,hisi-usb-typec");
+	if (!child)
+		return;
+
+	/* The Type-C driver populates its own TCPC child. */
+	if (of_device_is_available(child) && !of_node_check_flag(child, OF_POPULATED)) {
+		di->typec = of_platform_device_create(child, NULL, di->dev);
+		if (!di->typec)
+			dev_err(di->dev, "failed to register Type-C child\n");
+	}
+	of_node_put(child);
+}
+#endif
+
 static int hi6526_probe(struct i2c_client *client,
 			const struct i2c_device_id *id)
 {
@@ -2273,6 +2293,9 @@ static int hi6526_probe(struct i2c_client *client,
 	hi6526_log_ops.dev_data = (void *)di;
 	power_log_ops_register(&hi6526_log_ops);
 #endif
+#ifdef CONFIG_SCHARGER_V600_TYPEC_CHILD
+	hi6526_register_typec(di);
+#endif
 	return 0;
 
 hi6526_create_sysfs_fail:
@@ -2296,6 +2319,10 @@ static int hi6526_remove(struct i2c_client *client)
 	if (di == NULL)
 		return -1;
 
+#ifdef CONFIG_SCHARGER_V600_TYPEC_CHILD
+	if (di->typec)
+		of_platform_device_destroy(&di->typec->dev, NULL);
+#endif
 	hi6526_sysfs_remove_group(di);
 
 	if (di->irq_int)

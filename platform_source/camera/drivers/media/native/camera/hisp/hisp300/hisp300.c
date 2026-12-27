@@ -18,6 +18,7 @@
 #include <linux/fs.h>
 #include <linux/gpio.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/of_device.h>
 #include <linux/of_gpio.h>
 #include <linux/of.h>
@@ -304,7 +305,10 @@ void hisp300_init_timestamp(void)
 	tv_usec = s_timeval.tv_usec;
 #else
 	s_system_counter = __arch_counter_get_cntvct();
-	ktime_get_real_ts64(&s_timeval);
+	if (hisp_use_boottime())
+		ktime_get_boottime_ts64(&s_timeval);
+	else
+		ktime_get_real_ts64(&s_timeval);
 	tv_usec = s_timeval.tv_nsec / CAM_NANOSECOND_PER_MICROSECOND;
 #endif
 	cam_debug("%s state=%u system_counter=%llu rate=%u time_second=%ld time_usecond=%ld size=%lu",
@@ -1203,30 +1207,33 @@ static int hisp300_config_power_on(hisp_intf_t *i, struct hisp_cfg_data *pcfg)
 {
 	int rc = 0;
 
+	next_boot_mark(NEXT_BOOT_ISP_REQUEST);
 	mutex_lock(&hisp_power_lock_mutex);
 	if (remote_processor_up) {
 		cam_warn("%s hisp300 is still on power-on state, power off it",
 				__func__);
 
 		rc = hisp300_power_off(i);
-		if (rc != 0) {
-			mutex_unlock(&hisp_power_lock_mutex);
-			return rc;
-		}
+		if (rc != 0)
+			goto out;
 
 		hisp300_deinit_r8isp_memory_pool_force();
 		hisp300_free_isp_cpu_addr_force();
 	}
 
 	if (pcfg->isSecure == 0)
-		hisp_set_boot_mode(NONSEC_CASE);
+		rc = hisp_set_boot_mode(NONSEC_CASE);
 	else if (pcfg->isSecure == 1)
-		hisp_set_boot_mode(SEC_CASE);
+		rc = hisp_set_boot_mode(SEC_CASE);
 	else
-		cam_info("%s invalid mode", __func__);
+		rc = -EINVAL;
+	if (rc != 0)
+		goto out;
 
 	cam_notice("%s power on the hisp300", __func__);
 	rc = hisp300_power_on(i);
+out:
+	next_boot_mark(rc ? NEXT_BOOT_ISP_ERROR : NEXT_BOOT_ISP_POWERED);
 	mutex_unlock(&hisp_power_lock_mutex);
 	return rc;
 }
@@ -1329,6 +1336,7 @@ static int hisp300_config_op(hisp_intf_t *i, void *cfg, int *pflag)
 		break;
 	case HISP_CONFIG_INIT_MEMORY_POOL:
 		rc = hisp300_init_r8isp_memory_pool(cfg);
+		next_boot_mark(rc ? NEXT_BOOT_ISP_POOL_ERROR : NEXT_BOOT_ISP_POOL_READY);
 		break;
 	case HISP_CONFIG_DEINIT_MEMORY_POOL:
 		rc = hisp300_deinit_r8isp_memory_pool(cfg);

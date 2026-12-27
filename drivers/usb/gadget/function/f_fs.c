@@ -21,6 +21,7 @@
 #include <linux/hid.h>
 #include <linux/mm.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/scatterlist.h>
 #include <linux/sched/signal.h>
 #include <linux/uio.h>
@@ -388,6 +389,13 @@ static ssize_t ffs_ep0_write(struct file *file, const char __user *buf,
 			mutex_unlock(&ffs->mutex);
 
 			ret = ffs_ready(ffs);
+			if (IS_ENABLED(CONFIG_USB_CONFIGFS_OHOS) &&
+			    !strcmp(ffs->dev_name, "hdc")) {
+				next_boot_mark(ret ? NEXT_BOOT_HDC_ERROR : NEXT_BOOT_HDC_READY);
+				if (!ret)
+					next_trial_hdc_ready();
+				pr_info_ratelimited("NEXT USB: HDC ready result=%d\n", ret);
+			}
 			if (unlikely(ret < 0)) {
 				ffs->state = FFS_CLOSING;
 				return ret;
@@ -1752,6 +1760,8 @@ static void ffs_data_closed(struct ffs_data *ffs)
 	ENTER();
 
 	if (atomic_dec_and_test(&ffs->opened)) {
+		if (IS_ENABLED(CONFIG_NEXT_USB_FALLBACK) && !strcmp(ffs->dev_name, "hdc"))
+			next_trial_cancel();
 		pr_info("%s(): ffs opened %d, do reset\n",
 			__func__,
 			atomic_read(&ffs->opened));

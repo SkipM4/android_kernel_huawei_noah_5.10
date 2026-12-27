@@ -155,6 +155,17 @@ config PSTORE_RAM
 
 	  For more information, see Documentation/admin-guide/ramoops.rst.
 
+config PSTORE_RAM_OHOS_BOOT
+	bool "Record OHOS boot milestones in ramoops and the kernel log"
+	depends on PSTORE_RAM=y && PSTORE_CONSOLE
+	select CRC32
+	help
+	  For device bring-up, periodically append a build tag, uptime and
+	  cumulative milestone bits to the existing console ring. During
+	  early boot, also log progress to printk for systems that archive
+	  kernel messages but have no usable ramoops console. Read these
+	  records with scripts/next_hdc_diagnose.py after a warm reset.
+
 config PSTORE_ZONE
 	tristate
 	depends on PSTORE

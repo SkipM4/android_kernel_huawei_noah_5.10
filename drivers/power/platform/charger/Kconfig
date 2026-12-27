@@ -17,6 +17,16 @@ config SCHARGER_V300
 config SCHARGER_V600
 	bool "schargerV600"
 	default n
+
+config SCHARGER_V600_TYPEC_CHILD
+	bool "Register a Type-C controller below the HI6526 charger"
+	depends on SCHARGER_V600 && HISI_TCPC && HISI_TCPC_HI6526 && OF_ADDRESS
+	help
+	  Some boards describe the Type-C controller as a child of the
+	  charger I2C device rather than a standalone platform device.
+	  Register that child once the shared bus and IRQ are ready.
+	  Leave this disabled for boards with a separate controller.
+
 config CHARGER_SYS_WDG
 	bool "pmic charger sys watchdog"
 	default n

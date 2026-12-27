@@ -21,6 +21,9 @@
 /* Currently no heap flags */
 #define DMA_HEAP_VALID_HEAP_FLAGS (0)
 
+/* Request non-secure CMA-backed pages from the NEXT system heap. */
+#define DMA_HEAP_FLAG_CAMERA_CMA (1U << 4)
+
 /**
  * struct dma_heap_allocation_data - metadata passed from userspace for
  *                                      allocations

@@ -141,3 +141,4 @@ obj-$(CONFIG_EROFS_FS)		+= erofs_4_14/
 obj-$(CONFIG_VBOXSF_FS)		+= vboxsf/
 obj-$(CONFIG_ZONEFS_FS)		+= zonefs/
 obj-$(CONFIG_HMDFS_FS)		+= hmdfs/
+obj-$(CONFIG_SHARE_FS)		+= sharefs/

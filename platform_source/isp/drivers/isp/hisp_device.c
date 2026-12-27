@@ -12,6 +12,7 @@
  */
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/err.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
@@ -669,6 +670,9 @@ int hisp_set_boot_mode(enum hisp_rproc_case_attr type)
 {
 	struct hisp_boot_device *dev = &hisp_boot_dev;
 	int ret;
+
+	if (!dev->probe_finished)
+		return -ENODEV;
 
 	if (type >= INVAL_CASE) {
 		pr_err("%s: invalid case, type = %u\n", __func__, type);
@@ -2093,6 +2097,7 @@ int hisp_device_probe(struct platform_device *pdev)
 	}
 
 	hisp_dev->probe_finished = 1;
+	next_boot_mark(NEXT_BOOT_ISP_PROBED);
 	hisp_info("-\n");
 	return 0;
 

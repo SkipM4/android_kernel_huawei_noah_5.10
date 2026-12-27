@@ -708,7 +708,7 @@ out_close_fd:
 	}
 
 	if (pidfd >= 0)
-		close_fd(pidfd);
+		ksys_close(pidfd);
 
 	return ret;
 }

@@ -3,6 +3,7 @@
 /* 头文件包含 */
 #include "plat_firmware.h"
 #include "plat_firmware_util.h"
+#include <linux/next_boot.h>
 #include <linux/moduleparam.h>
 #include <linux/delay.h>
 #include <linux/rtc.h>
@@ -133,6 +134,9 @@ STATIC int32_t exec_number_sleep_cmd(uint8_t *key, uint8_t *value);
 STATIC int32_t exec_number_cali_count_cmd(uint8_t *key, uint8_t *value);
 STATIC int32_t exec_number_cali_bfgx_data(uint8_t *key, uint8_t *value);
 STATIC int32_t exec_number_cali_dcxo_data(uint8_t *key, uint8_t *value);
+#ifdef CONFIG_HI1105_PLAT_CUST
+STATIC int32_t exec_number_plat_cust_data(uint8_t *key, uint8_t *value);
+#endif
 STATIC int32_t exec_number_jump_cmd(uint8_t *key, uint8_t *value);
 STATIC int32_t exec_number_rmem_cmd(uint8_t *key, uint8_t *value);
 
@@ -141,6 +145,9 @@ STATIC firmware_number g_number_type[] = {
     {WMEM_CMD_KEYWORD,  exec_number_wmem_cmd},
     {SLEEP_CMD_KEYWORD, exec_number_sleep_cmd},
     {CALI_COUNT_CMD_KEYWORD, exec_number_cali_count_cmd},
+#ifdef CONFIG_HI1105_PLAT_CUST
+    {"PLAT_CUST", exec_number_plat_cust_data},
+#endif
     {CALI_BFGX_DATA_CMD_KEYWORD, exec_number_cali_bfgx_data},
     {CALI_DCXO_DATA_CMD_KEYWORD, exec_number_cali_dcxo_data},
     {JUMP_CMD_KEYWORD, exec_number_jump_cmd},
@@ -1517,6 +1524,47 @@ STATIC int32_t build_file_cmd(uint8_t *buff, uint32_t len, unsigned long addr_se
     return ret;
 }
 
+#ifdef CONFIG_HI1105_PLAT_CUST
+/* HI1105 starts with normal vmin mode (zero) and 15 reserved zero bytes. */
+#define HI1105_PLAT_CUST_LEN 16
+STATIC int32_t exec_number_plat_cust_data(uint8_t *key, uint8_t *value)
+{
+    uint8_t cmd[SEND_BUF_LEN];
+    uint32_t addr;
+    int32_t len;
+    int32_t ret;
+
+    if (get_hi110x_asic_type() != HI1105_ASIC || g_firmware_down_buf == NULL ||
+        g_firmware_down_buf_len < HI1105_PLAT_CUST_LEN) {
+        return -EFAIL;
+    }
+    /* The pilot profiles use a single 0x-prefixed 32-bit destination. */
+    if (value == NULL || value[0] != '0' || value[1] != 'x' ||
+        strnlen((char *)value, sizeof("0xffffffff")) == sizeof("0xffffffff") ||
+        kstrtou32((char *)value, 16, &addr) || !addr || !IS_ALIGNED(addr, 4) ||
+        addr > U32_MAX - (HI1105_PLAT_CUST_LEN - 1)) {
+        return -EINVAL;
+    }
+
+    len = build_file_cmd(cmd, sizeof(cmd), addr, HI1105_PLAT_CUST_LEN);
+    if (len <= 0 || len >= SEND_BUF_LEN) {
+        return -EFAIL;
+    }
+    ret = msg_send_and_recv_except(cmd, len, MSG_FROM_DEV_READY_OK);
+    if (ret < 0) {
+        return ret;
+    }
+    oal_usleep_range(FILE_CMD_WAIT_TIME_MIN, FILE_CMD_WAIT_TIME_MAX);
+    memset(g_firmware_down_buf, 0, HI1105_PLAT_CUST_LEN);
+    ret = msg_send_and_recv_except(g_firmware_down_buf, HI1105_PLAT_CUST_LEN, MSG_FROM_DEV_FILES_OK);
+    if (ret == SUCC) {
+        next_boot_mark(NEXT_BOOT_RADIO_DEFAULTS);
+        ps_print_info("HI1105 platform defaults accepted\n");
+    }
+    return ret;
+}
+#endif
+
 STATIC int32_t firmware_file_send(os_kernel_file *fp, uint32_t file_len, unsigned long addr)
 {
     unsigned long addr_send;
@@ -2159,6 +2207,7 @@ int32_t firmware_download(uint32_t idx, hcc_bus *bus)
         if (ret < 0) {
             os_mem_kfree(g_firmware_down_buf);
             g_firmware_down_buf = NULL;
+            next_boot_mark(NEXT_BOOT_RADIO_CMD_ERROR);
             ps_print_err("download firmware fail\n");
 
             return ret;
@@ -2170,6 +2219,7 @@ int32_t firmware_download(uint32_t idx, hcc_bus *bus)
     os_mem_kfree(g_firmware_down_buf);
     g_firmware_down_buf = NULL;
 
+    next_boot_mark(NEXT_BOOT_RADIO_COMPLETE);
     ps_print_info("finish download firmware\n");
 
     return SUCC;

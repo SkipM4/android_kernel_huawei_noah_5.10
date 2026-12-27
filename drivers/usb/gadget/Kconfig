@@ -253,6 +253,30 @@ config USB_CONFIGFS_UEVENT
 	  state changes. The gadget can be in any of the following
 	  three states: "CONNECTED/DISCONNECTED/CONFIGURED"
 
+config USB_CONFIGFS_OHOS
+	bool "Use OHOS USB gadget class and device names"
+	depends on USB_CONFIGFS_UEVENT
+	help
+	  Publish USB state events and attributes under gadget_usb/gadgetN
+	  instead of android_usb/androidN. NEXT init expects the first
+	  gadget's switch_index under /sys/devices/virtual/gadget_usb/gadget0.
+
+config NEXT_USB_FALLBACK
+	bool "Request bootloader on a stalled NEXT HDC gadget (trial only)"
+	depends on USB_CONFIGFS=y && USB_CONFIGFS_OHOS && USB_CONFIGFS_F_FS
+	depends on ARM64 && ARCH_HISI && HUAWEI_PLATFORM && DFX_POWER_OFF && DFX_BB
+	depends on PSTORE_RAM_OHOS_BOOT
+	help
+	  Only for tethered bring-up. If the initial HDC gadget is still
+	  pending with no device controller, sync filesystems and request a
+	  bootloader restart. Do not enable for normal, untethered use.
+
+config NEXT_USB_FALLBACK_TIMEOUT_MS
+	int "NEXT USB fallback timeout in milliseconds"
+	depends on NEXT_USB_FALLBACK
+	range 10000 600000
+	default 90000
+
 config USB_CONFIGFS_SERIAL
 	bool "Generic serial bulk in/out"
 	depends on USB_CONFIGFS

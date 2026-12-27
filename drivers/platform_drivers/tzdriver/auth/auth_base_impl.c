@@ -29,7 +29,7 @@
 #if (KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE)
 #include <linux/sched/mm.h>
 #endif
-#if defined(CONFIG_SELINUX_AUTH_ENBALE) && defined(CONFIG_SECURITY_SELINUX)
+#ifdef CONFIG_SECURITY_SELINUX
 #include <linux/security.h>
 #endif
 #include <securec.h>
@@ -250,18 +250,19 @@ free_res:
 }
 /* end: Calculate the SHA256 file digest */
 
-#if defined(CONFIG_SELINUX_AUTH_ENBALE) && defined(CONFIG_SECURITY_SELINUX)
+#if defined(CONFIG_SECURITY_SELINUX) && \
+	(defined(CONFIG_SELINUX_AUTH_ENBALE) || defined(CONFIG_CADAEMON_AUTH))
 static int check_proc_selinux_access(const char *s_ctx)
 {
+	int rc;
+	u32 sid, tid, s_ctx_len;
+
 	if (s_ctx == NULL) {
 		tloge("bad params\n");
 		return CHECK_ACCESS_FAIL;
 	}
 
-	int rc;
-	u32 sid;
-	u32 tid;
-	u32 s_ctx_len = strnlen(s_ctx, MAX_SCTX_LEN);
+	s_ctx_len = strnlen(s_ctx, MAX_SCTX_LEN);
 	if (s_ctx_len == 0 || s_ctx_len >= MAX_SCTX_LEN) {
 		tloge("invalid selinux ctx\n");
 		return CHECK_ACCESS_FAIL;
@@ -279,12 +280,6 @@ static int check_proc_selinux_access(const char *s_ctx)
 	}
 
 	return EOK;
-}
-#else
-static int check_proc_selinux_access(const char *s_ctx)
-{
-	(void)s_ctx;
-	return 0;
 }
 #endif
 
@@ -347,6 +342,20 @@ clean:
 	return ret;
 }
 
+
+#ifdef CONFIG_CADAEMON_AUTH
+int check_cadaemon_auth(void)
+{
+	int ret = check_proc_uid_path(CADAEMON_PATH_UID_AUTH_CTX);
+
+	if (ret != CHECK_ACCESS_SUCC)
+		return ret;
+	/* The service executable is shared with other system abilities. */
+	if (check_proc_selinux_access(SELINUX_CADAEMON_LABEL) != EOK)
+		return -EACCES;
+	return CHECK_ACCESS_SUCC;
+}
+#endif
 
 int check_hidl_auth(void)
 {

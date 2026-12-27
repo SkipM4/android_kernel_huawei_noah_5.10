@@ -98,6 +98,15 @@ config BINDER_TRANSACTION_PROC_BRIEF
 	default n
 	help
 	  Enable binder optimization of Huawei.
+
+config BINDER_SENDER_INFO
+	bool "Expose Binder sender metadata"
+	depends on ANDROID_BINDER_IPC
+	default n
+	help
+	  Allow a Binder thread to query the sender PID namespace ID and, when
+	  access-token support is enabled, the sender token IDs of its last
+	  delivered transaction.
 endif # if ANDROID
 
 endmenu

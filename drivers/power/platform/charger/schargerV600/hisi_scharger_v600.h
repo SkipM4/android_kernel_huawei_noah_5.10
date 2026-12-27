@@ -200,6 +200,9 @@ struct hi6526_device_info {
 	int chip_temp;
 	u8 i2c_reg_page;
 	int reset_n_efuse_dis;
+#ifdef CONFIG_SCHARGER_V600_TYPEC_CHILD
+	struct platform_device *typec;
+#endif
 };
 
 #define CHG_IRQ_ADDR                        (SOC_SCHARGER_IRQ_FLAG_ADDR(0))

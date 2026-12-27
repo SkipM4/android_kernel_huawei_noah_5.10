@@ -12,6 +12,7 @@
 #include <linux/export.h>
 #include <linux/capability.h>
 #include <linux/mnt_namespace.h>
+#include <linux/next_boot.h>
 #include <linux/user_namespace.h>
 #include <linux/namei.h>
 #include <linux/security.h>
@@ -2973,10 +2974,15 @@ static int do_new_mount_fc(struct fs_context *fc, struct path *mountpoint,
 	}
 	error = do_add_mount(real_mount(mnt), mp, mountpoint, mnt_flags);
 	unlock_mount(mp);
-	if (error < 0)
+	if (error < 0) {
 		mntput(mnt);
-	else
+	} else if (IS_ENABLED(CONFIG_MAS_PAGECACHE_HELPER) &&
+		   sb->s_magic == F2FS_SUPER_MAGIC && sb->s_bdev &&
+		   sb->s_bdev->bd_disk && sb->s_bdev->bd_disk->queue) {
 		mount_fs_register_pch(mnt);
+		next_boot_mark(NEXT_BOOT_PCH_RETURN);
+		pr_info_once("PCH: first F2FS mount hook returned\n");
+	}
 	return error;
 }
 

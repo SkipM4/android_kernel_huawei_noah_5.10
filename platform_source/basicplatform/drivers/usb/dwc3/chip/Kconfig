@@ -84,6 +84,13 @@ config CHIP_COMBOPHY
 	help
 	  Support of USB2/3/3.1 functionality in platforms,
 	  Say 'Y' or 'M' here if you have one such device.
+
+config CHIP_USB_PD_RETRY
+	bool "Keep failed PD and USB queue requests retryable"
+	depends on CHIP_COMBOPHY=y && USB_DWC3_DUAL_ROLE && TCPC_CLASS
+	help
+	  Only advance the PD and DWC3 event state after a successful enqueue.
+	  Give each event its own retry budget if the controller is busy.
 endif # CONTEXTHUB_PD
 
 config CHIP_USB_NEW_FRAME

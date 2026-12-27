@@ -94,4 +94,16 @@ int check_teecd_auth(void)
 #ifdef CONFIG_CADAEMON_AUTH
 int check_cadaemon_auth(void);
 #endif
+
+static inline int check_tee_daemon_auth(void)
+{
+	int ret = check_teecd_auth();
+
+#ifdef CONFIG_CADAEMON_AUTH
+	/* Only an identity mismatch can select the other daemon. */
+	if (ret == ENTER_BYPASS_CHANNEL)
+		return check_cadaemon_auth();
+#endif
+	return ret;
+}
 #endif

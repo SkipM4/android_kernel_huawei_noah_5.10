@@ -51,6 +51,15 @@ config HI1102_PLAT_PM
   help
 	Hisilicon 1102 platform power manager module
 
+config HI1105_PLAT_CUST
+	bool "HI1105 platform defaults for NEXT firmware"
+	depends on CONNECTIVITY_HI1105 && HI1102_PLAT_PM
+	help
+	  Handle the PLAT_CUST command in HI1105 production firmware
+	  configurations that request a platform block before calibration.
+	  Only enable this for firmware using the 16-byte normal-mode
+	  layout. The DCXO and BFGX calibration records remain separate.
+
 config HI1102_PLAT_MAIN
   bool "Hisilicon 1102 platform main module"
   default y

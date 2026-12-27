@@ -23,9 +23,26 @@
 #include <asm/suspend.h>
 #include <linux/kbuild.h>
 #include <linux/arm-smccc.h>
+#if IS_ENABLED(CONFIG_MAS_PAGECACHE_HELPER)
+#include <linux/backing-dev-defs.h>
+#include <linux/blk_types.h>
+#include <linux/fs.h>
+#include <linux/mount.h>
+#endif
 
 int main(void)
 {
+#if IS_ENABLED(CONFIG_MAS_PAGECACHE_HELPER)
+  /* The vendor PCH assembly predates optional fields such as s_vop. */
+  OFFSET(PCH_MNT_SB, vfsmount, mnt_sb);
+  OFFSET(PCH_SB_MAGIC, super_block, s_magic);
+  OFFSET(PCH_SB_BDEV, super_block, s_bdev);
+  OFFSET(PCH_SB_BDI, super_block, s_bdi);
+  OFFSET(PCH_BDEV_SUPER, block_device, bd_super);
+  OFFSET(PCH_BDI_WB, backing_dev_info, wb);
+  OFFSET(PCH_BDI_WB_STATE, backing_dev_info, wb.state);
+  BLANK();
+#endif
   DEFINE(TSK_ACTIVE_MM,		offsetof(struct task_struct, active_mm));
   BLANK();
   DEFINE(TSK_TI_FLAGS,		offsetof(struct task_struct, thread_info.flags));

@@ -4,9 +4,9 @@ cd "$(dirname "$0")/.."
 root=$PWD
 src=$root
 case ${1:-} in
-    nolto|builtin) jobs=8 ;;
+    nolto|builtin|ohos|ohos-trial) jobs=8 ;;
     device) jobs=4 ;;
-    *) echo "Usage: $0 {nolto|builtin|device} [config|build|make-target ...]" >&2; exit 2 ;;
+    *) echo "Usage: $0 {nolto|builtin|device|ohos|ohos-trial} [config|build|make-target ...]" >&2; exit 2 ;;
 esac
 profile=$1
 shift
@@ -27,12 +27,18 @@ make_kernel() {
 configure() {
     local config_dir="$root/arch/arm64/configs"
     local fragments=("$config_dir/common.config")
-    if [[ $profile == builtin ]]; then
+    if [[ $profile == builtin || $profile == ohos || $profile == ohos-trial ]]; then
         fragments+=("$config_dir/nolto.config")
     fi
-    if [[ $profile != nolto ]]; then
+    if [[ $profile == builtin || $profile == device ]]; then
         python3 "$root/scripts/modules.py" prepare --profile "$profile"
         fragments+=("$config_dir/signed.config")
+    fi
+    if [[ $profile == ohos || $profile == ohos-trial ]]; then
+        fragments+=("$config_dir/builtin.config")
+    fi
+    if [[ $profile == ohos-trial ]]; then
+        fragments+=("$config_dir/ohos.config")
     fi
     fragments+=("$config_dir/$profile.config")
     make_kernel noah_defconfig

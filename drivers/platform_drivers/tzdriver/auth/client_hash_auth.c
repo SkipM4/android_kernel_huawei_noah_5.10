@@ -83,8 +83,12 @@ static int get_hidl_client_task(bool is_hidl_task, struct tc_ns_client_context *
 #define DEFAULT_TEXT_OFF 0
 #define LIBTEEC_NAME_MAX_LEN 50
 const char g_libso[KIND_OF_SO][LIBTEEC_NAME_MAX_LEN] = {
-						"libteec_vendor.so",
-						"libteec.huawei.so",
+	"libteec_vendor.so",
+#ifdef CONFIG_CADAEMON_AUTH
+	"libteec.so",
+#else
+	"libteec.huawei.so",
+#endif
 };
 
 static int find_lib_code_area(struct mm_struct *mm,
@@ -290,8 +294,11 @@ int calc_client_auth_hash(struct tc_ns_dev_file *dev_file,
 		tlogd("kernel thread need not check\n");
 		ret = ENTER_BYPASS_CHANNEL;
 	} else {
-		/* for HO and MDC\DC */
+#ifdef CONFIG_CADAEMON_AUTH
+		ret = check_cadaemon_auth();
+#else
 		ret = check_hidl_auth();
+#endif
 	}
 	if (ret != CHECK_ACCESS_SUCC) {
 		if (ret != ENTER_BYPASS_CHANNEL) {

@@ -165,6 +165,9 @@ void *hisp_get_ispcpu_shrmem_nsecva(void)
 {
 	struct hisp_nsec *dev = &hisp_nsec_dev;
 
+	if (!dev->isp_bw_va)
+		return NULL;
+
 	return (dev->isp_bw_va + HISP_BW_SHRMEM_OFFSET);
 }
 
@@ -860,11 +863,14 @@ static int hisp_nsec_getdts(struct platform_device *pdev,
 	}
 
 	pr_info("[%s] +\n", __func__);
-	ret = of_property_read_u32(np, "useloadbin", &dev->loadbin);
-	if (ret < 0) {/*lint !e64 */
-		pr_err("[%s] Failed: loadbin.0x%x of_property_read_u32.%d\n",
-			__func__, dev->loadbin, ret);
-		return ret;
+	/* Without useloadbin, remoteproc loads the ELF named by firmware-names. */
+	dev->loadbin = 0;
+	if (of_find_property(np, "useloadbin", NULL)) {
+		ret = of_property_read_u32(np, "useloadbin", &dev->loadbin);
+		if (ret < 0) {
+			pr_err("[%s] Invalid useloadbin: %d\n", __func__, ret);
+			return ret;
+		}
 	}
 
 	ret = of_property_read_u32(np, "isp-ipc-addr", &dev->vqda);
@@ -975,8 +981,9 @@ int hisp_nsec_probe(struct platform_device *pdev)
 		dev->loadispbin = kthread_create(hisp_bin_load,
 			NULL, "loadispbin");
 		if (IS_ERR(dev->loadispbin)) {
-			pr_err("[%s] Failed : kthread_create.%ld\n",
-				__func__, PTR_ERR(dev->loadispbin));
+			ret = PTR_ERR(dev->loadispbin);
+			dev->loadispbin = NULL;
+			pr_err("[%s] Failed : kthread_create.%d\n", __func__, ret);
 			goto loadbin_fail;
 		}
 	}

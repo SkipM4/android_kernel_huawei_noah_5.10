@@ -26,6 +26,13 @@ config FW_LOADER
 
 if FW_LOADER
 
+config FW_LOADER_OHOS_PATHS
+	bool "Search the additional OHOS firmware directories"
+	help
+	  Search /chip_prod/etc/firmware and /vendor/firmware in addition
+	  to the existing platform paths. NEXT stores the ISP ELF on
+	  chip_prod, not in the system image.
+
 config FW_LOADER_PAGED_BUF
 	bool
 

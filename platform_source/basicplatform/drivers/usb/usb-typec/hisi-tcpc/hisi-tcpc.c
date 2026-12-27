@@ -17,6 +17,7 @@
 
 #include <linux/init.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/device.h>
 #include <linux/slab.h>
 #include <linux/i2c.h>
@@ -1401,6 +1402,16 @@ static int hisi_tcpc_check_revision(struct i2c_client *client)
 	return ret;
 }
 
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+static void hisi_tcpc_probe_error(const char *stage, int ret)
+{
+	next_boot_mark(NEXT_BOOT_TCPC_ERROR);
+	pr_info_ratelimited("NEXT USB: TCPC %s result=%d\n", stage, ret);
+}
+#else
+#define hisi_tcpc_probe_error(stage, ret) do { } while (0)
+#endif
+
 static int hisi_tcpc_probe(struct platform_device *pdev)
 {
 	struct hisi_tcpc_chip *chip = NULL;
@@ -1409,6 +1420,9 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 
 	D("+\n");
 	ret = hisi_usb_typec_register_pd_dpm();
+	if (ret)
+		hisi_tcpc_probe_error("pd", ret);
+	/* A busy PD adapter skips this controller but still binds the driver. */
 	if (ret == -EBUSY)
 		return 0;
 	else if (ret)
@@ -1417,6 +1431,7 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
 	if (!chip) {
 		E("alloc chip failed\n");
+		hisi_tcpc_probe_error("alloc", -ENOMEM);
 		return -ENOMEM;
 	}
 
@@ -1424,6 +1439,7 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 	if (!client) {
 		E("no client\n");
 		ret = -ENODEV;
+		hisi_tcpc_probe_error("client", ret);
 		goto fail_free;
 	}
 
@@ -1433,14 +1449,17 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 	ret = hisi_tcpc_check_revision(client);
 	if (ret < 0) {
 		E("I2C Communicate %d\n", ret);
+		hisi_tcpc_probe_error("revision", ret);
 		goto fail_free;
 	}
 
 	hisi_tcpc_get_otg_vbst_type(chip);
 
 	ret = hisi_tcpc_parse_dt(chip, &pdev->dev);
-	if (ret)
+	if (ret) {
+		hisi_tcpc_probe_error("dt", ret);
 		goto fail_free;
+	}
 
 	hisi_tcpc_wdt_rst_mask_typec(chip->client);
 
@@ -1457,12 +1476,14 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 	ret = hisi_tcpc_tcpcdev_init(chip, &pdev->dev);
 	if (ret < 0) {
 		dev_err(&client->dev, "hisi tcpc dev init fail\n");
+		hisi_tcpc_probe_error("device", ret);
 		goto fail_free;
 	}
 
 	ret = hisi_tcpc_init_alert(chip->tcpc);
 	if (ret < 0) {
 		E("hisi tcpc init alert fail\n");
+		hisi_tcpc_probe_error("alert", ret);
 		goto err_irq_init;
 	}
 
@@ -1472,7 +1493,11 @@ static int hisi_tcpc_probe(struct platform_device *pdev)
 	chip->vbus_status = hisi_usb_vbus_status();
 #endif
 	/* start typec state machine! */
-	hisi_tcpc_schedule_init_work(chip->tcpc);
+	ret = hisi_tcpc_schedule_init_work(chip->tcpc);
+	if (ret)
+		hisi_tcpc_probe_error("start", ret);
+	else
+		next_boot_mark(NEXT_BOOT_TCPC_START);
 
 	D("-\n");
 	return 0;

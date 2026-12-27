@@ -161,4 +161,10 @@ int hisp_release_sec_fw_buffer(void);
 int hisp_set_mdc_buffer(struct hisp_cfg_data *cfg);
 int hisp_release_mdc_buffer(void);
 
+#ifdef CONFIG_HISP300_OHOS_TIME
+bool hisp_use_boottime(void);
+#else
+static inline bool hisp_use_boottime(void) { return false; }
+#endif
+
 #endif /* __HW_JACKY_KERNEL_HISP_INTERFACE_H__ */

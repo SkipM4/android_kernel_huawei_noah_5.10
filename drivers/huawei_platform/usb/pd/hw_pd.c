@@ -81,6 +81,7 @@
 #define TIME_T_MAX    (time64_t)((1UL << ((sizeof(time64_t) << 3) - 1)) - 1)
 
 #ifdef CONFIG_CONTEXTHUB_PD
+#define COMBPHY_BUSY_RETRIES 10
 #define pd_dpm_wait_combphy_configdone() \
 		wait_for_completion_timeout(&pd_dpm_combphy_configdone_completion, msecs_to_jiffies(11500)); \
 		reinit_completion(&pd_dpm_combphy_configdone_completion)
@@ -2252,9 +2253,10 @@ static void pd_dpm_handle_ldo_supply_ctrl(struct pd_dpm_combphy_event event, boo
 
 static void pd_dpm_combphy_event_notify(struct work_struct *work)
 {
+	const bool per_event = IS_ENABLED(CONFIG_CHIP_USB_PD_RETRY);
 	int ret = 0;
 	int event_count = 0;
-	int busy_count = 10;
+	int busy_count = COMBPHY_BUSY_RETRIES;
 	struct pd_dpm_combphy_event event;
 	hwlog_info("%s +\n", __func__);
 	do {
@@ -2282,18 +2284,26 @@ static void pd_dpm_combphy_event_notify(struct work_struct *work)
 			pd_dpm_wait_combphy_configdone();
 
 			if (g_ack == -EBUSY) {
+				/* A previous event may have exhausted its budget. */
+				if (per_event)
+					busy_count = COMBPHY_BUSY_RETRIES;
 				do {
-					mdelay(100); /* 100: delay 100ms */
+					if (per_event)
+						msleep(100);
+					else
+						mdelay(100);
 					busy_count--;
 					ret = pd_event_notify(event.irq_type, event.mode_type,
 						event.dev_type, event.typec_orien);
 					pd_dpm_wait_combphy_configdone();
 					if (g_ack != -EBUSY) {
-						hwlog_info("%s %d exit busy succ\n", __func__, __LINE__);
+						if (!per_event || !g_ack)
+							hwlog_info("%s %d exit busy succ\n",
+								__func__, __LINE__);
 						break;
 					}
 				} while (busy_count != 0);
-				if (busy_count == 0)
+				if (!busy_count && (!per_event || g_ack == -EBUSY))
 					hwlog_err("%s %d BUSY!\n", __func__, __LINE__);
 			}
 			pd_dpm_handle_ldo_supply_ctrl(event, false);
@@ -2310,6 +2320,7 @@ static bool pd_dpm_combphy_notify_event_compare(struct pd_dpm_combphy_event even
 }
 int pd_dpm_handle_combphy_event(struct pd_dpm_combphy_event event)
 {
+	const bool retry = IS_ENABLED(CONFIG_CHIP_USB_PD_RETRY);
 	int ret = 0;
 
 	hwlog_info("%s +\n", __func__);
@@ -2333,7 +2344,8 @@ int pd_dpm_handle_combphy_event(struct pd_dpm_combphy_event event)
 
 	if (!pd_dpm_combphy_notify_event_compare(g_pd_di->last_combphy_notify_event,
 		event)) {
-		pd_dpm_combphy_notify_event_copy(&(g_pd_di->last_combphy_notify_event), event);
+		if (!retry)
+			pd_dpm_combphy_notify_event_copy(&g_pd_di->last_combphy_notify_event, event);
 		ret = pd_dpm_put_combphy_pd_event(event);
 
 		if (ret < 0) {
@@ -2342,6 +2354,9 @@ int pd_dpm_handle_combphy_event(struct pd_dpm_combphy_event event)
 			return -1;
 		}
 
+		/* Do not suppress a repeated request if the ring was full. */
+		if (retry)
+			pd_dpm_combphy_notify_event_copy(&g_pd_di->last_combphy_notify_event, event);
 		queue_delayed_work(g_pd_di->pd_combphy_wq,
 			&g_pd_di->pd_combphy_event_work,
 			msecs_to_jiffies(0));

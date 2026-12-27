@@ -269,7 +269,7 @@ static int client_login_prepare(uint8_t *cert_buffer,
 
 static int tc_login_check(const struct tc_ns_dev_file *dev_file)
 {
-	int ret = check_teecd_auth();
+	int ret = check_tee_daemon_auth();
 	if (ret != 0) {
 		tloge("teec auth failed, ret %d\n", ret);
 		return -EACCES;
@@ -840,7 +840,7 @@ static int tc_client_open(struct inode *inode, struct file *file)
 	struct tc_ns_dev_file *dev = NULL;
 	(void)inode;
 
-	ret = check_teecd_auth();
+	ret = check_tee_daemon_auth();
 	if (ret != 0) {
 		tloge("teec auth failed, ret %d\n", ret);
 		return -EACCES;

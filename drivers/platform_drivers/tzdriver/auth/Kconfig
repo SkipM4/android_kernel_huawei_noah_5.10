@@ -14,11 +14,12 @@ config ANDROID_HIDL
 	  TEEOS hidl proc auth
 
 config CADAEMON_AUTH
-	bool "Teec Daemon Path Hash Auth"
+	bool "Authenticate the OHOS TEE client daemon"
 	default n
-	depends on TZDRIVER
+	depends on TZDRIVER_OHOS && TEECD_AUTH && CLIENT_AUTH && SECURITY_SELINUX
 	help
-	  TEEOS TEECD path hash auth
+	  Verify the OHOS client daemon's executable, UID and SELinux
+	  domain before accepting requests on behalf of a client.
 
 config TZDRIVER_OHOS
 	bool "Is in OH"

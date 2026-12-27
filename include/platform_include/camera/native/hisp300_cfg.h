@@ -29,4 +29,16 @@
 #define HISP_IOCTL_SEND_RPMSG _IOW('A', BASE_VIDIOC_PRIVATE + 0x03, hisp_msg_t)
 #define HISP_IOCTL_RECV_RPMSG _IOR('A', BASE_VIDIOC_PRIVATE + 0x04, hisp_msg_t)
 
+#ifdef CONFIG_HISP300_OHOS_TIME
+struct hisp_ohos_time {
+	__u32 mode;
+	__u32 rate;
+	__aligned_u64 counter;
+	__aligned_u64 system_us;
+};
+
+#define HISP_TIME_BOOTTIME 1
+#define HISP_IOCTL_OHOS_TIME _IOWR('A', BASE_VIDIOC_PRIVATE + 0x07, struct hisp_ohos_time)
+#endif
+
 #endif /* __HW_KERNEL_CAM_HISP300_CFG_H__ */

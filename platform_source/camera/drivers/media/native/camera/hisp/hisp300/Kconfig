@@ -13,3 +13,11 @@ config KERNEL_CAMERA_USE_HISP300
 
 endchoice
 
+config HISP300_OHOS_TIME
+	bool "OHOS HISP300 camera timestamp selection"
+	depends on KERNEL_CAMERA_USE_HISP300
+	help
+	  Accept the NEXT camera daemon's 24-byte time request and use its
+	  selected clock for ISP frame timestamps. The legacy read-only
+	  counter request remains available.
+

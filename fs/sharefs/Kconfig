@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config SHARE_FS
+	bool "OpenHarmony ShareFS"
+	depends on CONFIGFS_FS=y
+	help
+	  Stack per-application read and read/write views over existing files.
+	  The phone profile uses configfs to associate directories with app
+	  IDs. It does not override credentials or create lower files.
+	  Leave this disabled unless userspace manages /config/sharefs.

@@ -17,6 +17,7 @@
 #include <linux/of_gpio.h>
 #include <linux/spinlock.h>
 #include <linux/notifier.h>
+#include <linux/next_boot.h>
 #include <linux/fb.h>
 #include <linux/debugfs.h>
 
@@ -98,6 +99,8 @@ struct usb_typec {
 };
 
 static struct usb_typec *_typec;
+/* The built-in adapter registers at subsys init, before the HI6526 I2C probe. */
+static struct hisi_usb_typec_adapter_ops *boot_adapter_ops;
 
 #ifdef CONFIG_DFX_DEBUG_FS
 static char *remote_rp_level_string(unsigned char rp_level)
@@ -425,6 +428,7 @@ static void hisi_usb_typec_state_change(struct tcp_ny_typec_state *typec_state)
 		handle_typec_unattached(typec, typec_state);
 		break;
 	case TYPEC_ATTACHED_SNK:
+		next_boot_mark(NEXT_BOOT_TYPEC_SINK);
 		handle_typec_attached_sink(typec, typec_state);
 		break;
 	case TYPEC_ATTACHED_SRC:
@@ -1174,6 +1178,12 @@ int hisi_usb_typec_register_ops(struct hisi_usb_typec_adapter_ops *ops)
 {
 	struct usb_typec *typec = _typec;
 
+	if (IS_ENABLED(CONFIG_SCHARGER_V600_TYPEC_CHILD) && ops) {
+		boot_adapter_ops = ops;
+		if (!typec)
+			return 0;
+	}
+
 	if (!typec || !ops) {
 		I("typec or ops is null\n");
 		return -ENODEV;
@@ -1498,8 +1508,11 @@ int hisi_usb_typec_register_pd_dpm(void)
 		return -EPERM;
 	}
 
-	if (typec->adapter_ops->register_pd_dpm)
+	if (typec->adapter_ops->register_pd_dpm) {
 		ret = typec->adapter_ops->register_pd_dpm();
+		if (!ret)
+			next_boot_mark(NEXT_BOOT_TYPEC_PD_READY);
+	}
 
 	D("-\n");
 	return ret;
@@ -1593,6 +1606,8 @@ void hisi_usb_typec_register_tcpc_device(struct tcpc_device *tcpc_dev)
 	ret = hisi_tcpm_register_tcpc_dev_notifier(tcpc_dev, &typec->tcpc_nb);
 	if (ret)
 		E("register tcpc notifier failed ret %d\n", ret);
+	else
+		next_boot_mark(NEXT_BOOT_TCPC_NOTIFIER);
 
 	ret = usb_typec_debugfs_init(typec);
 	if (ret)
@@ -1621,7 +1636,11 @@ static int typec_probe(struct platform_device *pdev)
 
 	typec->hisi_typec_wq = create_singlethread_workqueue("hisi_usb_typec");
 
+	/* Populating the TCPC child can call back into the adapter immediately. */
+	if (IS_ENABLED(CONFIG_SCHARGER_V600_TYPEC_CHILD))
+		typec->adapter_ops = boot_adapter_ops;
 	_typec = typec;
+	next_boot_mark(NEXT_BOOT_TYPEC_PROBE);
 
 	ret = of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
 	if (ret) {

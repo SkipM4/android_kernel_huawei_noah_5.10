@@ -16,7 +16,7 @@ EXTRA_CFLAGS += -DCA_HIDL_PATH_UID_AUTH_CTX=\"/vendor/bin/hw/vendor.huawei.hardw
 EXTRA_CFLAGS += -DCA_HIDL_REC_PATH_UID_AUTH_CTX=\"/newvendor/bin/hw/vendor.huawei.hardware.libteec@3.0-service:1000\"
 ifeq ($(CONFIG_CADAEMON_AUTH),y)
 EXTRA_CFLAGS += -DCADAEMON_PATH_UID_AUTH_CTX=\"/system/bin/sa_main:6668\"
-EXTRA_CFLAGS += -DSELINUX_CADAEMON_LABEL=NULL
+EXTRA_CFLAGS += -DSELINUX_CADAEMON_LABEL=\"u:r:cadaemon:s0\"
 endif
 ifeq ($(CONFIG_TZDRIVER_OHOS),y)
 EXTRA_CFLAGS += -DTEECD_PATH_UID_AUTH_CTX=\"/vendor/bin/teecd:6668\"

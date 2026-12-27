@@ -18,10 +18,14 @@
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/compiler.h>
+#include <linux/console.h>
+#include <linux/crc32.h>
+#include <linux/next_boot.h>
 #include <linux/pstore_ram.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/of_reserved_mem.h>
+#include <linux/workqueue.h>
 #include "internal.h"
 
 #define RAMOOPS_KERNMSG_HDR "===="
@@ -447,6 +451,67 @@ static struct ramoops_context oops_cxt = {
 		.erase	= ramoops_pstore_erase,
 	},
 };
+
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+static atomic_t next_boot_seen = ATOMIC_INIT(0);
+static u32 next_boot_tag;
+
+void next_boot_mark(enum next_boot_event event)
+{
+	atomic_or(BIT(event), &next_boot_seen);
+	/* A restart can precede the next periodic sample. */
+	if (IS_ENABLED(CONFIG_NEXT_USB_FALLBACK) && event == NEXT_BOOT_USB_FALLBACK)
+		pr_info("NEXTKMSG1 %08x %lld %08x\n", next_boot_tag,
+			ktime_get_boottime_seconds(), atomic_read(&next_boot_seen));
+}
+EXPORT_SYMBOL_GPL(next_boot_mark);
+
+/* hilog can survive a reset that leaves no readable ramoops records. */
+static void next_boot_log(struct work_struct *work);
+static DECLARE_DEFERRABLE_WORK(next_boot_log_work, next_boot_log);
+
+static void next_boot_log(struct work_struct *work)
+{
+	static time64_t refresh;
+	static u32 previous;
+	time64_t seconds = ktime_get_boottime_seconds();
+	u32 seen = atomic_read(&next_boot_seen);
+
+	if (seen != previous || seconds >= refresh) {
+		pr_info("NEXTKMSG1 %08x %lld %08x\n", next_boot_tag, seconds, seen);
+		previous = seen;
+		refresh = seconds + 30;
+	}
+	if (seconds < 180)
+		queue_delayed_work(system_freezable_wq, &next_boot_log_work,
+				   (seconds < 30 ? 1 : 10) * HZ);
+}
+
+static void next_boot_sample(struct work_struct *work);
+static DECLARE_DEFERRABLE_WORK(next_boot_work, next_boot_sample);
+
+static void next_boot_sample(struct work_struct *work)
+{
+	time64_t seconds = ktime_get_boottime_seconds();
+	unsigned int interval = 1;
+	char line[64];
+	int len;
+
+	/* Serialize with console writers without changing the global log level. */
+	if (console_trylock()) {
+		len = scnprintf(line, sizeof(line), "\nNEXTBOOT1 %08x %lld %08x\n",
+				next_boot_tag, seconds, atomic_read(&next_boot_seen));
+		persistent_ram_write(oops_cxt.cprz, line, len);
+		console_unlock();
+		/* Refresh the cumulative record as the console ring rolls over. */
+		if (seconds >= 120)
+			interval = 60;
+		else if (seconds >= 30)
+			interval = 10;
+	}
+	queue_delayed_work(system_freezable_wq, &next_boot_work, interval * HZ);
+}
+#endif
 
 static void ramoops_free_przs(struct ramoops_context *cxt)
 {
@@ -941,6 +1006,13 @@ static int ramoops_probe(struct platform_device *pdev)
 		goto fail_buf;
 	}
 
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+	if (cxt->cprz) {
+		next_boot_mark(NEXT_BOOT_RAM_CONSOLE);
+		queue_delayed_work(system_freezable_wq, &next_boot_work, 0);
+	}
+#endif
+
 	/*
 	 * Update the module parameter variables as well so they are visible
 	 * through /sys/module/ramoops/parameters/
@@ -977,6 +1049,9 @@ static int ramoops_remove(struct platform_device *pdev)
 {
 	struct ramoops_context *cxt = &oops_cxt;
 
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+	cancel_delayed_work_sync(&next_boot_work);
+#endif
 	pstore_unregister(&cxt->pstore);
 
 	kfree(cxt->pstore.buf);
@@ -1062,6 +1137,11 @@ static int __init ramoops_init(void)
 {
 	int ret;
 
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+	/* Start independently of platform probe and pstore backend selection. */
+	next_boot_tag = crc32(~0U, linux_banner, strcspn(linux_banner, "\n")) ^ ~0U;
+	queue_delayed_work(system_freezable_wq, &next_boot_log_work, 0);
+#endif
 	ramoops_register_dummy();
 	ret = platform_driver_register(&ramoops_driver);
 	if (ret != 0)
@@ -1073,6 +1153,9 @@ postcore_initcall(ramoops_init);
 
 static void __exit ramoops_exit(void)
 {
+#ifdef CONFIG_PSTORE_RAM_OHOS_BOOT
+	cancel_delayed_work_sync(&next_boot_log_work);
+#endif
 	platform_driver_unregister(&ramoops_driver);
 	ramoops_unregister_dummy();
 }

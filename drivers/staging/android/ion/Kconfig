@@ -50,6 +50,17 @@ config ION_MM
 	help
 	  Choose this option if you wish to use ion on H_MM Platform.
 
+config ION_OHOS_SYSTEM_HEAP
+	bool "Expose the MM ION system heap to OHOS DMA heap clients"
+	depends on 64BIT && ION_MM=y && ION_SYSTEM_HEAP
+	select DMABUF_HEAPS
+	help
+	  Provide /dev/dma_heap/system_heap for NEXT camera and display
+	  clients while keeping the ION exporter expected by the MM IOMMU.
+	  This covers ordinary cached and uncached allocations only. It
+	  does not provide protected heaps or replace the ION device.
+	  Leave this disabled for systems that use ION directly.
+
 config ION_MM_CMA_HEAP
 	bool "MM ION cma heap support"
 	depends on ION_MM && ION_CMA_HEAP

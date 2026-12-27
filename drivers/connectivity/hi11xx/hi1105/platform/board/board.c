@@ -1306,8 +1306,14 @@ STATIC int32_t hi110x_board_probe(struct platform_device *pdev)
 #endif
 
     ret = board_sys_attr_init(pdev);
+#ifdef _PRE_CONFIG_USE_DTS
+    /* A deferred probe must not signal completion to hi110x_board_init. */
+    if (ret == -EPROBE_DEFER) {
+        return ret;
+    }
+#endif
     if (ret != BOARD_SUCC) {
-        goto err_init;
+        goto err_sys_attr;
     }
 
     ret = board_gpio_init(pdev);
@@ -1336,6 +1342,7 @@ STATIC int32_t hi110x_board_probe(struct platform_device *pdev)
 
 err_init:
     board_gpio_free(pdev);
+err_sys_attr:
     g_board_probe_ret = BOARD_FAIL;
     complete(&g_board_driver_complete);
     chr_exception_report(CHR_PLATFORM_EXCEPTION_EVENTID, CHR_SYSTEM_PLAT, CHR_LAYER_DRV,

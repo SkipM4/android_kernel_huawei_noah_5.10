@@ -44,6 +44,7 @@
 #include <linux/fs.h>
 #include <linux/gpio.h>
 #include <linux/module.h>
+#include <linux/next_boot.h>
 #include <linux/of_device.h>
 #include <linux/of_gpio.h>
 #include <linux/of.h>
@@ -196,6 +197,28 @@ static void hisp_subdev_get_system_timestamp(
 	hisp_system_time->s_system_couter_rate = arch_timer_get_rate();
 }
 
+#ifdef CONFIG_HISP300_OHOS_TIME
+static bool hisp_boottime;
+
+bool hisp_use_boottime(void)
+{
+	return READ_ONCE(hisp_boottime);
+}
+
+static void hisp_get_ohos_time(struct hisp_ohos_time *time)
+{
+	hisp_system_time_t sample;
+
+	WRITE_ONCE(hisp_boottime, time->mode == HISP_TIME_BOOTTIME);
+	hisp_subdev_get_system_timestamp(&sample);
+	time->rate = sample.s_system_couter_rate;
+	time->counter = sample.s_system_counter;
+	/* NOH establishes the frame time base at ISP power-on, not here. */
+	time->system_us = 0;
+	next_boot_mark(NEXT_BOOT_ISP_TIME);
+}
+#endif
+
 static long hisp_ioctl_select(unsigned int cmd, hisp_t *isp, void *arg,
 							  hisp_msg_t *isp_msg)
 {
@@ -222,6 +245,11 @@ static long hisp_ioctl_select(unsigned int cmd, hisp_t *isp, void *arg,
 		cam_debug("Enter HISP_IOCTL_GET_SYSTEM_TIME");
 		hisp_subdev_get_system_timestamp((hisp_system_time_t *)arg);
 		break;
+#ifdef CONFIG_HISP300_OHOS_TIME
+	case HISP_IOCTL_OHOS_TIME:
+		hisp_get_ohos_time(arg);
+		break;
+#endif
 	case HISP_IOCTL_POWER_OFF:
 		break;
 	case HISP_IOCTL_SEND_RPMSG:
@@ -369,6 +397,14 @@ static long hisp_vo_subdev_compat_ioctl32(struct v4l2_subdev *sd,
 									  sd, cmd, arg);
 		break;
 	}
+#ifdef CONFIG_HISP300_OHOS_TIME
+	case HISP_IOCTL_OHOS_TIME: {
+		struct hisp_ohos_time data;
+
+		rc = hisp_ioctl_usercopy_data(&data, sizeof(data), sd, cmd, arg);
+		break;
+	}
+#endif
 	case HISP_IOCTL_SEND_RPMSG: {
 		struct hisp_cfg_data data;
 

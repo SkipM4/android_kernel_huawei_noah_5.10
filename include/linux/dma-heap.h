@@ -18,6 +18,7 @@ struct dma_heap;
  * struct dma_heap_ops - ops to operate on a given heap
  * @allocate:		allocate dmabuf and return struct dma_buf ptr
  * @get_pool_size:	if heap maintains memory pools, get pool size in bytes
+ * @valid_heap_flags:	additional allocation flags accepted by this heap only
  *
  * allocate returns dmabuf on success, ERR_PTR(-errno) on error.
  */
@@ -27,6 +28,7 @@ struct dma_heap_ops {
 			unsigned long fd_flags,
 			unsigned long heap_flags);
 	long (*get_pool_size)(struct dma_heap *heap);
+	unsigned int valid_heap_flags;
 };
 
 /**
